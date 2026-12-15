@@ -18,6 +18,7 @@ Connection:
 Deck:
 
 - Provide a configurable button grid with adjustable rows and columns.
+- Provide dials, shown as bars the user swipes.
 - Receive button images, text, animations and state updates from LoupixDeck.
 - Send button press, release and touch events back to LoupixDeck.
 

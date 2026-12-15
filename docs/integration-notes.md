@@ -11,6 +11,13 @@ to the `LoupixDeck/` project folder in the LoupixDeck repository.
   transport.
 - LoupixDeck renders only what it renders for real devices: the content of the keys. The app renders
   its own user interface.
+- Each device has one grid size for all pages. It is set in LoupixDeck, because the button
+  assignments depend on it.
+- The app animates page changes itself. LoupixDeck sends only the new key images, not the frames of
+  the slide.
+- LoupixDeck sends the wallpaper separately and the app draws it behind the grid, so key images need
+  transparency.
+- The app has dials, shown as bars the user swipes.
 
 ## How LoupixDeck manages devices today
 
@@ -46,6 +53,15 @@ Other output methods are not virtual yet: `DrawScreen` (full-display animations)
 `Vibrate` and `ClearDisplays`. Key indexes count row by row, so changing the number of columns moves
 existing buttons to other positions unless the stored pages are converted.
 
+## Dials
+
+- A dial reports relative steps (`RotateEventArgs.Delta`), never an absolute position. Pressing it is
+  a button event.
+- Commands that implement the SDK interface `IAdjustmentCommand` can report their current value as a
+  position from 0 to 1 plus a text such as `75%`. Other commands have no value.
+- The SDK has no way to set an absolute value.
+- `TryGetRotaryIndex` in the controller knows six dials, plus the wheel of the Loupedeck CT.
+
 ## What does not fit yet
 
 - **Grid size.** Columns and rows are fixed per model in the static registry. LoupixPad needs them to
@@ -65,7 +81,8 @@ existing buttons to other positions unless the stored pages are converted.
 
 1. Does the new class derive from `LoupedeckDevice`, or is a common base without serial code split off
    first?
-2. Who owns the grid size, the app or LoupixDeck, and what happens to a page when the grid shrinks?
+2. What happens to the buttons outside the grid when it shrinks, and do portrait and landscape show
+   the same grid?
 3. Does LoupixDeck send finished key images only, or text and animations as separate data?
 4. Which image format and key resolution are used, and how are unchanged images avoided?
 5. How does pairing work (code, QR code), and is the connection encrypted? Android blocks unencrypted
@@ -75,4 +92,5 @@ existing buttons to other positions unless the stored pages are converted.
 6. Which serial identifies a phone, so that its config file stays the same across reinstalls?
 7. What happens to a device host in LoupixDeck while its phone is disconnected?
 8. How do app and desktop agree on a protocol version, and where is the protocol specified?
-9. Do the dials, side strips and LED buttons of the real devices have a counterpart in the app?
+9. How many dials does a device have, and where do their bars sit in portrait and landscape?
+10. Do the LED buttons of the real devices have a counterpart in the app?
