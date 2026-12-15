@@ -58,11 +58,21 @@ class ProtocolTest {
     fun messageRoundTrip() {
         val client = ClientInfo("Phone", "android", "0.1.0")
         assertEquals(
-            """{"type":"pair","protocol":{"major":1,"minor":1},"capabilities":[],"imageCache":128,"code":"abc",""" +
+            """{"type":"pair","protocol":{"major":1,"minor":2},"capabilities":[],"imageCache":128,"code":"abc",""" +
                 """"client":{"name":"Phone","kind":"android","version":"0.1.0"}}""",
             Message.pair("abc", client).encode(),
         )
         assertEquals(Message("ping", n = 17), Message.decode("""{"type":"ping","n":17,"later":{"a":1}}"""))
         for (text in listOf("", "[]", "{}", """{"type":""", """{"type":"ping","n":"x"}""")) assertNull(Message.decode(text))
+    }
+
+    @Test
+    fun brightnessAndVibrationAreParsed() {
+        assertEquals(Message("brightness", level = 0.8), Message.decode("""{"type":"brightness","level":0.8}"""))
+        assertEquals(
+            Message("vibrate", steps = listOf(VibrationStep(20, 1.0), VibrationStep(80, 0.0))),
+            Message.decode("""{"type":"vibrate","steps":[{"ms":20,"strength":1.0},{"ms":80,"strength":0}]}"""),
+        )
+        assertEquals(Message("vibrate", steps = emptyList()), Message.decode("""{"type":"vibrate","steps":[]}"""))
     }
 }
