@@ -22,6 +22,7 @@ import com.loupixdeck.pad.connection.isTemporary
 import com.loupixdeck.pad.connection.mayUseLocalNetwork
 import com.loupixdeck.pad.deck.Deck
 import com.loupixdeck.pad.deck.DeckState
+import com.loupixdeck.pad.deck.DeckVibrator
 import com.loupixdeck.pad.protocol.ClientInfo
 import com.loupixdeck.pad.protocol.Message
 import com.loupixdeck.pad.protocol.PairingLink
@@ -96,6 +97,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     private val store = HostStore(File(application.noBackupFilesDir, "hosts.json"))
     private val cipher = TokenCipher()
     private val connector = HostConnector()
+    private val vibrator = DeckVibrator(application)
     private val mutableScreen = MutableStateFlow<Screen>(Screen.Hosts)
     private var connection: Job? = null
     private var visible = false
@@ -286,11 +288,16 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     /** Shows the deck until the connection ends. [picture] is what to show until the host has sent its keys. */
     private suspend fun run(session: HostSession, picture: DeckState<ImageBitmap>?): SessionEnd {
         val began = TimeSource.Monotonic.markNow()
-        val deck = Deck(::decodeImage, session::send)
+        val deck = Deck(::decodeImage, session::send, vibrator::play)
         val connected = ConnectionStatus.Connected(deck, picture)
         setStatus(connected)
         // Not on the main thread, which would stutter while images are decoded.
-        val failure = withContext(Dispatchers.Default) { session.run(deck::receive, deck::receive) }
+        val failure = try {
+            withContext(Dispatchers.Default) { session.run(deck::receive, deck::receive) }
+        } finally {
+            // Also when the app goes to the background.
+            vibrator.stop()
+        }
         return SessionEnd(failure, began.elapsedNow(), connected.picture())
     }
 

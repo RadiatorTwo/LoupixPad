@@ -53,6 +53,7 @@ fun PadApp(viewModel: PadViewModel) {
             val deck = (current.status as? ConnectionStatus.Connected)?.deck
             val deckState = deck?.state?.collectAsStateWithLifecycle()?.value
             val picture = current.status.picture()
+            (deckState ?: picture)?.let { DeckWindowEffect(it.brightness ?: picture?.brightness) }
             if (deckState != null && (deckState.batch > 0 || picture == null)) {
                 // A new connection starts over, also with its batch numbers.
                 key(deck) { DeckScreen(state = deckState, onKey = deck::press, onShown = deck::shown) }

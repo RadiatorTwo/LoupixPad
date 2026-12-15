@@ -1,17 +1,20 @@
 package com.loupixdeck.pad.deck
 
 import com.loupixdeck.pad.protocol.Message
+import com.loupixdeck.pad.protocol.VibrationStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DeckTest {
     private val sent = mutableListOf<String>()
+    private val vibrations = mutableListOf<List<VibrationStep>>()
 
     /** Decodes an image to its text, or fails for "broken". */
     private val deck = Deck(
         decode = { data -> data.decodeToString().takeIf { it != "broken" } },
         send = { sent += it.encode() },
+        vibrate = { vibrations += it },
     )
 
     private val layout = """{"type":"layout","columns":2,"rows":2,"dials":0,"keySize":180}"""
@@ -76,6 +79,48 @@ class DeckTest {
         deck.shown(2)
         deck.shown(3)
         assertEquals((1..3).map { """{"type":"shown","n":$it}""" }, sent)
+    }
+
+    @Test
+    fun brightnessFollowsTheHost() {
+        receive(layout)
+        assertNull(deck.state.value?.brightness)
+        receive("""{"type":"brightness","level":0.4}""")
+        assertEquals(0.4, deck.state.value?.brightness)
+        image(1, "a")
+        keys(1, 0 to 1)
+        receive(layout)
+        assertEquals(0.4, deck.state.value?.brightness)
+
+        for ((sent, expected) in listOf("7" to 1.0, "-1" to 0.0)) {
+            receive("""{"type":"brightness","level":$sent}""")
+            assertEquals(expected, deck.state.value?.brightness)
+        }
+        receive("""{"type":"brightness"}""")
+        assertEquals(0.0, deck.state.value?.brightness)
+    }
+
+    @Test
+    fun onlySaneVibrationsArePlayed() {
+        fun vibrate(vararg steps: String) = receive("""{"type":"vibrate","steps":[${steps.joinToString(",")}]}""")
+        fun step(ms: Int) = """{"ms":$ms,"strength":1}"""
+
+        vibrate(step(20), """{"ms":80,"strength":0}""")
+        vibrate()
+        vibrate(step(15_000))
+        val played = listOf(
+            listOf(VibrationStep(20, 1.0), VibrationStep(80, 0.0)),
+            emptyList(),
+            listOf(VibrationStep(15_000, 1.0)),
+        )
+        assertEquals(played, vibrations)
+
+        vibrate(step(15_000), step(1))
+        vibrate(step(Int.MAX_VALUE), step(Int.MAX_VALUE))
+        vibrate(step(-1))
+        vibrate(*Array(33) { step(1) })
+        receive("""{"type":"vibrate"}""")
+        assertEquals(played, vibrations)
     }
 
     @Test

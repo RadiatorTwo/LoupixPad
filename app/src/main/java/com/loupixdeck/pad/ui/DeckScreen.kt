@@ -92,6 +92,10 @@ fun DeckScreen(
                 }
             }
         }
+        if (state.brightness == 0.0) {
+            // The deck is switched off. This takes no touches, because some keys may still work.
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        }
         if (statusText != null) StatusOverlay(statusText)
     }
 }
