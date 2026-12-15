@@ -17,7 +17,13 @@ to the `LoupixDeck/` project folder in the LoupixDeck repository.
   the slide.
 - LoupixDeck sends the wallpaper separately and the app draws it behind the grid, so key images need
   transparency.
-- The app has dials, shown as bars the user swipes.
+- The app has dials, shown as vertical bars the user swipes. In landscape they sit left and right of
+  the grid, in portrait next to each other below it. The portrait layout is tentative until it has
+  been tried on the phone.
+- Swiping a bar is relative, like turning a dial: the value does not jump to the touched position.
+  Tapping a bar presses the dial.
+- Portrait and landscape show the same grid, so every key keeps its row and column.
+- The number of dials, 0 to 6, is set in LoupixDeck per device, like the grid.
 
 ## How LoupixDeck manages devices today
 
@@ -81,8 +87,7 @@ existing buttons to other positions unless the stored pages are converted.
 
 1. Does the new class derive from `LoupedeckDevice`, or is a common base without serial code split off
    first?
-2. What happens to the buttons outside the grid when it shrinks, and do portrait and landscape show
-   the same grid?
+2. What happens to the buttons outside the grid when it shrinks?
 3. Does LoupixDeck send finished key images only, or text and animations as separate data?
 4. Which image format and key resolution are used, and how are unchanged images avoided?
 5. How does pairing work (code, QR code), and is the connection encrypted? Android blocks unencrypted
@@ -92,5 +97,4 @@ existing buttons to other positions unless the stored pages are converted.
 6. Which serial identifies a phone, so that its config file stays the same across reinstalls?
 7. What happens to a device host in LoupixDeck while its phone is disconnected?
 8. How do app and desktop agree on a protocol version, and where is the protocol specified?
-9. How many dials does a device have, and where do their bars sit in portrait and landscape?
-10. Do the LED buttons of the real devices have a counterpart in the app?
+9. Do the LED buttons of the real devices have a counterpart in the app?
