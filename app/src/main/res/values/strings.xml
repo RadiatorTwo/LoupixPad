@@ -44,5 +44,8 @@
     <string name="problem_lost">The connection was lost.</string>
 
     <string name="deck_key">Key %1$d</string>
+    <string name="deck_dial">Dial %1$d</string>
+    <string name="deck_dial_up">Turn up</string>
+    <string name="deck_dial_down">Turn down</string>
     <string name="deck_reconnecting">Connection lost. Reconnecting…</string>
 </resources>

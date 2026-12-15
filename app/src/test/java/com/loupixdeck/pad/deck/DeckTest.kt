@@ -124,6 +124,47 @@ class DeckTest {
     }
 
     @Test
+    fun layoutSetsTheNumberOfDials() {
+        fun dials(field: String) = receive("""{"type":"layout","columns":1,"rows":1$field}""")
+            .let { deck.state.value?.dials }
+
+        assertEquals(listOf(DialState(), DialState()), dials(""","dials":2"""))
+        assertEquals(emptyList<DialState>(), dials(""))
+        assertEquals(emptyList<DialState>(), dials(""","dials":-1"""))
+        assertEquals(6, dials(""","dials":9""")?.size)
+    }
+
+    @Test
+    fun dialsChangeWithoutABatch() {
+        receive("""{"type":"dials","values":[{"index":0,"label":"early"}]}""")
+        assertNull(deck.state.value)
+
+        receive("""{"type":"layout","columns":1,"rows":1,"dials":2}""")
+        receive("""{"type":"dials","values":[{"index":0,"label":"Volume","value":0.5,"text":"50%"},{"index":1,"value":7},""" +
+            """{"index":2,"label":"?"},{"index":-1,"label":"?"}]}""")
+        assertEquals(listOf(DialState("Volume", 0.5, "50%"), DialState(value = 1.0)), deck.state.value?.dials)
+
+        receive("""{"type":"dials","values":[{"index":0,"label":"Light"}]}""")
+        assertEquals(listOf(DialState("Light"), DialState(value = 1.0)), deck.state.value?.dials)
+        assertEquals(0L, deck.state.value?.batch)
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    @Test
+    fun dialInputIsReported() {
+        deck.turn(1, -3)
+        deck.pressDial(0)
+        assertEquals(
+            listOf(
+                """{"type":"dial","index":1,"turn":-3}""",
+                """{"type":"dial","index":0,"down":true}""",
+                """{"type":"dial","index":0,"down":false}""",
+            ),
+            sent,
+        )
+    }
+
+    @Test
     fun pressesAreReported() {
         deck.press(3, true)
         deck.press(3, false)

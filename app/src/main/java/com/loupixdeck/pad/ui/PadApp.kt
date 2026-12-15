@@ -56,12 +56,22 @@ fun PadApp(viewModel: PadViewModel) {
             (deckState ?: picture)?.let { DeckWindowEffect(it.brightness ?: picture?.brightness) }
             if (deckState != null && (deckState.batch > 0 || picture == null)) {
                 // A new connection starts over, also with its batch numbers.
-                key(deck) { DeckScreen(state = deckState, onKey = deck::press, onShown = deck::shown) }
+                key(deck) {
+                    DeckScreen(
+                        state = deckState,
+                        onKey = deck::press,
+                        onShown = deck::shown,
+                        onTurn = deck::turn,
+                        onDialPress = deck::pressDial,
+                    )
+                }
             } else if (picture != null) {
                 DeckScreen(
                     state = picture,
                     onKey = { _, _ -> },
                     onShown = {},
+                    onTurn = { _, _ -> },
+                    onDialPress = {},
                     statusText = stringResource(
                         if (current.status is ConnectionStatus.Connecting && current.status.problem != null) {
                             R.string.deck_reconnecting
