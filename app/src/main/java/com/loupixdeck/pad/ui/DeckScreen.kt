@@ -2,6 +2,7 @@ package com.loupixdeck.pad.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -37,10 +38,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.loupixdeck.pad.R
 import com.loupixdeck.pad.deck.DeckState
 
 private val EmptyKeyColor = Color(0xFF1A1A1A)
+private val KeyBorderColor = Color(0xFF3A3A3A)
 private const val PRESSED_SCALE = 0.92f
 private const val PRESSED_ALPHA = 0.7f
 
@@ -95,6 +98,7 @@ private fun DeckKey(
 ) {
     var pressed by remember { mutableStateOf(false) }
     val currentOnPress by rememberUpdatedState(onPress)
+    val shape = RoundedCornerShape(size * 0.14f)
     val description = stringResource(R.string.deck_key, number)
     Box(
         modifier = modifier
@@ -132,10 +136,12 @@ private fun DeckKey(
                 scaleY = scale
                 alpha = if (pressed) PRESSED_ALPHA else 1f
             }
-            .clip(RoundedCornerShape(size * 0.14f))
+            .clip(shape)
             .background(EmptyKeyColor),
     ) {
         if (image != null) Image(image, contentDescription = null, modifier = Modifier.fillMaxSize())
+        // On top of the image, so that a black key can be seen on the black screen.
+        Box(Modifier.fillMaxSize().border(1.dp, KeyBorderColor, shape))
     }
 }
 
