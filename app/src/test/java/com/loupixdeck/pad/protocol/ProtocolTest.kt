@@ -58,7 +58,7 @@ class ProtocolTest {
     fun messageRoundTrip() {
         val client = ClientInfo("Phone", "android", "0.1.0")
         assertEquals(
-            """{"type":"pair","protocol":{"major":1,"minor":0},"capabilities":[],"code":"abc",""" +
+            """{"type":"pair","protocol":{"major":1,"minor":1},"capabilities":[],"imageCache":128,"code":"abc",""" +
                 """"client":{"name":"Phone","kind":"android","version":"0.1.0"}}""",
             Message.pair("abc", client).encode(),
         )

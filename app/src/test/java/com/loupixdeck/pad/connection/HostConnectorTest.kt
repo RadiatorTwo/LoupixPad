@@ -16,7 +16,9 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
+import okio.ByteString.Companion.toByteString
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -77,7 +79,9 @@ class HostConnectorTest {
         assertEquals("t", result.welcome.device?.token)
         assertEquals(greeting.encode(), received.poll(5, TimeUnit.SECONDS))
 
-        val end = async { result.session.run() }
+        val messages = mutableListOf<Message>()
+        val binary = mutableListOf<ByteArray>()
+        val end = async { result.session.run(messages::add, binary::add) }
         val socket = sockets.take()
         socket.send("""{"type":"from-the-future"}""")
         socket.send("not json")
@@ -85,6 +89,13 @@ class HostConnectorTest {
         // Yields to the session, which shares this thread.
         withTimeout(5.seconds) { while (received.isEmpty()) kotlinx.coroutines.delay(20.milliseconds) }
         assertEquals("""{"type":"pong","n":17}""", received.poll())
+
+        socket.send(byteArrayOf(1, 2).toByteString())
+        result.session.send(Message("key", index = 1, down = true))
+        withTimeout(5.seconds) { while (received.isEmpty() || binary.isEmpty()) kotlinx.coroutines.delay(20.milliseconds) }
+        assertEquals("""{"type":"key","index":1,"down":true}""", received.poll())
+        assertArrayEquals(byteArrayOf(1, 2), binary.single())
+        assertEquals(listOf(Message("from-the-future")), messages)
 
         socket.send("""{"type":"rejected","reason":"removed"}""")
         assertEquals(Failure.REMOVED, withTimeout(5.seconds) { end.await() })
@@ -135,6 +146,6 @@ class HostConnectorTest {
     fun silentHostIsGivenUp() = runBlocking {
         answerWith(welcome)
         val result = connect() as ConnectResult.Connected
-        assertEquals(Failure.LOST, withTimeout(10.seconds) { result.session.run() })
+        assertEquals(Failure.LOST, withTimeout(10.seconds) { result.session.run({}, {}) })
     }
 }

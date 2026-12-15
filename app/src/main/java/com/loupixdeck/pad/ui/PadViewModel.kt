@@ -1,9 +1,12 @@
 package com.loupixdeck.pad.ui
 
 import android.app.Application
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.loupixdeck.pad.BuildConfig
@@ -11,6 +14,7 @@ import com.loupixdeck.pad.connection.ConnectResult
 import com.loupixdeck.pad.connection.Endpoint
 import com.loupixdeck.pad.connection.Failure
 import com.loupixdeck.pad.connection.HostConnector
+import com.loupixdeck.pad.deck.Deck
 import com.loupixdeck.pad.protocol.ClientInfo
 import com.loupixdeck.pad.protocol.Message
 import com.loupixdeck.pad.protocol.PairingLink
@@ -44,7 +48,7 @@ sealed interface Screen {
 sealed interface ConnectionStatus {
     data object Connecting : ConnectionStatus
 
-    data object Connected : ConnectionStatus
+    data class Connected(val deck: Deck<ImageBitmap>) : ConnectionStatus
 
     data class Failed(val problem: Problem) : ConnectionStatus
 }
@@ -154,7 +158,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     fun onHidden() {
         visible = false
         val current = mutableScreen.value as? Screen.Connection
-        if (current?.status == ConnectionStatus.Connected) {
+        if (current?.status is ConnectionStatus.Connected) {
             disconnect()
             reconnectWhenVisible = true
         }
@@ -192,8 +196,10 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
                     return abandon(result, e)
                 }
                 if (visible) {
-                    setStatus(ConnectionStatus.Connected)
-                    fail(result.session.run())
+                    val deck = Deck(::decodeImage, result.session::send)
+                    setStatus(ConnectionStatus.Connected(deck))
+                    // Not on the main thread, which would stutter while images are decoded.
+                    fail(withContext(Dispatchers.Default) { result.session.run(deck::receive, deck::receive) })
                 } else {
                     reconnectWhenVisible = true
                     result.session.close()
@@ -226,6 +232,9 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
         val name = Settings.Global.getString(resolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
         return ClientInfo(name, "android", BuildConfig.VERSION_NAME)
     }
+
+    private fun decodeImage(data: ByteArray): ImageBitmap? =
+        BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap()
 
     private companion object {
         const val TAG = "PadViewModel"

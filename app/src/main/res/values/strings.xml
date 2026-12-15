@@ -23,8 +23,6 @@
     <string name="pair_camera_unavailable">The camera is not available. Paste the pairing link instead.</string>
 
     <string name="connection_connecting">Connecting…</string>
-    <string name="connection_connected">Connected</string>
-    <string name="connection_no_deck">This version of LoupixPad cannot show keys yet.</string>
     <string name="connection_retry">Try again</string>
     <string name="connection_pair_again">Pair again</string>
 
@@ -40,4 +38,6 @@
     <string name="problem_replaced">This device connected a second time, so this connection was closed.</string>
     <string name="problem_host">LoupixDeck reported an error. Try again.</string>
     <string name="problem_lost">The connection was lost.</string>
+
+    <string name="deck_key">Key %1$d</string>
 </resources>

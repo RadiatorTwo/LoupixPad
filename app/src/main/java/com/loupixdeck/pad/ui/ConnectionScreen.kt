@@ -28,7 +28,7 @@ import com.loupixdeck.pad.R
 import com.loupixdeck.pad.connection.Failure
 import com.loupixdeck.pad.ui.theme.LoupixPadTheme
 
-/** The state of the connection. The deck takes this place once the host sends one. */
+/** The state of the connection. The deck takes this place once the host has sent its layout. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectionScreen(
@@ -64,18 +64,9 @@ fun ConnectionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (status) {
-                ConnectionStatus.Connecting -> {
+                ConnectionStatus.Connecting, is ConnectionStatus.Connected -> {
                     CircularProgressIndicator()
                     Text(stringResource(R.string.connection_connecting))
-                }
-                ConnectionStatus.Connected -> {
-                    Text(stringResource(R.string.connection_connected), style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        text = stringResource(R.string.connection_no_deck),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
                 }
                 is ConnectionStatus.Failed -> {
                     Text(
