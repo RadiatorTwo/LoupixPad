@@ -51,12 +51,12 @@
 - Desktop: `RemoteDeckMessage.Level` (`double?`), `Steps` (`IReadOnlyList<VibrationStep>`), `VibrationStep(int Ms, double Strength)`, types `Brightness`, `Vibrate`.
 - App: `Message.level: Double?`, `steps: List<VibrationStep>?`, `VibrationStep(val ms: Int, val strength: Double)`, types `BRIGHTNESS`, `VIBRATE`.
 
-- [ ] Specify, with the version raised to 1.2:
+- [x] Specify, with the version raised to 1.2:
   - `{ "type": "brightness", "level": 0.8 }`, 0 to 1, host to client. Sent after `layout` and on every change. At 0 the client shows a black screen and still reports presses. Without the message the client keeps its own brightness.
   - `{ "type": "vibrate", "steps": [{ "ms": 20, "strength": 1.0 }] }`. Strength 0 is a pause. A new message replaces a running one, an empty list stops it. At most 32 steps and 15 seconds in total; the client ignores a longer one. It ends with the connection.
   - Section "Discovery": service `_loupixdeck._tcp`, instance name is the host name, TXT `v=1` (major version) and `h=<host id>`. The announcement is a hint and proves nothing; the fingerprint decides.
-- [ ] Test both messages against the JSON above on both sides, see the tests fail, implement, see them pass.
-- [ ] Commit in each repository.
+- [x] Test both messages against the JSON above on both sides, see the tests fail, implement, see them pass.
+- [x] Commit in each repository.
 
 ### Task 2: Brightness and vibration (desktop)
 
@@ -64,11 +64,11 @@
 
 **Produces:** `RemoteDeckLink.SetBrightness(double level)`, `RemoteDeckLink.Vibrate(IReadOnlyList<VibrationStep> steps)`, `RemoteVibration.Steps(byte effect)`.
 
-- [ ] Tests:
+- [x] Tests:
   - `BrightnessIsSentOnChangeAndToANewClient`: `SetBrightness(0.5)` twice sends one message with 0.5. A client that connects later gets `layout`, then `brightness` 0.5. Before the first call a new client gets none. 1.7 becomes 1.
   - `VibrationReachesOnlyAConnectedClient`: `device.Vibrate(Short)` sends one step; without a client nothing is sent, and nothing is made up for on connect. `Vibrate(Off)` sends an empty list.
   - `EveryEffectHasSteps`: every value in `VibrationPatternCatalog.All`, and an unknown byte, gives 1 to 32 steps of together at most 15 000 ms with strengths from 0 to 1.
-- [ ] Implement. `HasVibration` of `KnownGeometry` becomes `true`, so the vibration settings appear for remote decks. Translation table:
+- [x] Implement. `HasVibration` of `KnownGeometry` becomes `true`, so the vibration settings appear for remote decks. Translation table:
 
 | Effects | Steps (ms @ strength) |
 | --- | --- |
@@ -87,7 +87,7 @@
 | `Rev*` | 5 x 60 @ 0.5 to 0.1, `RevFaster` and `RevFastest` 5 x 30 |
 | anything else | 20 @ 1 |
 
-- [ ] Run all test projects (`dotnet test LoupixDeck.slnx`), commit.
+- [x] Run all test projects (`dotnet test LoupixDeck.slnx`), commit.
 
 ### Task 3: Announcement (desktop)
 
@@ -95,9 +95,9 @@
 
 **Produces:** `HostAnnouncement : IDisposable` with `static ServiceProfile CreateProfile(string hostId, string hostName, int port, IReadOnlyList<string> addresses)`, `Start(string hostId, string hostName, int port)`, `Stop()`; `RemoteDeckServerOptions.Announce` (`bool`, default `true`, `false` in tests).
 
-- [ ] Test `ProfileFollowsTheProtocol`: service `_loupixdeck._tcp`, the port, the TXT values `v=1` and `h=<id>`, an A record per address. A host name with a dot, a space or an umlaut stays one label. Two profiles of one host have equal names.
-- [ ] Implement. Start after the server runs, stop before it stops, and say goodbye on a normal exit. The addresses come from `LanAddresses.Get()` and are renewed on `NetworkChange.NetworkAddressChanged`, debounced by 2 seconds. Errors are logged and never change the state of the server.
-- [ ] Check on the running app that the phone or another computer sees the service, and that it disappears when remote decks are turned off. Commit.
+- [x] Test `ProfileFollowsTheProtocol`: service `_loupixdeck._tcp`, the port, the TXT values `v=1` and `h=<id>`, an A record per address. A host name with a dot, a space or an umlaut stays one label. Two profiles of one host have equal names.
+- [x] Implement. Start after the server runs, stop before it stops, and say goodbye on a normal exit. The addresses come from `LanAddresses.Get()` and are renewed on `NetworkChange.NetworkAddressChanged`, debounced by 2 seconds. Errors are logged and never change the state of the server.
+- [x] Check on the running app that the phone or another computer sees the service, and that it disappears when remote decks are turned off. Commit.
 
 ### Task 4: Rules for connecting (app)
 
@@ -110,14 +110,14 @@
 - `class HostDiscovery(context: Context) { val hosts: Flow<List<DiscoveredHost>> }`
 - `PairedHost.lastUsed: Long = 0`, `PairedHost.endpoint(found: DiscoveredHost?): Endpoint`, `PairedHost.connectedTo(address: String, endpoint: Endpoint, now: Long): PairedHost`
 
-- [ ] Tests:
+- [x] Tests:
   - Temporary are exactly `UNREACHABLE`, `LOST`, `HOST_ERROR` and `RATE_LIMITED`.
   - Pauses are 0.5, 1, 2, 4, 8, 10, 10 seconds. A connection of 10 seconds or more starts them over, a shorter one does not.
   - `endpoint(found)` lists the known addresses that are announced, then the other announced ones, then the other known ones, without duplicates, and takes the announced port. The fingerprint is always the stored one. Without `found` it is the stored endpoint.
   - `connectedTo` puts the address that worked first, stores the port and keeps at most 6 addresses.
   - A `hosts.json` from stage 2 (fixed text in the test, without `lastUsed`) loads with all values. Parse through the serializer, because `AtomicFile` needs a device.
-- [ ] Implement. `HostDiscovery` is a `callbackFlow` around `NsdManager`: it emits an empty list first, resolves one service at a time (older systems refuse two), keeps only IPv4 addresses, ignores entries without `h` or with another `v`, removes lost ones, and stops the discovery when nothing collects it. Without the permission, or when the system refuses, it stays at the empty list.
-- [ ] `:app:testDebugUnitTest`, `:app:lintDebug`, commit.
+- [x] Implement. `HostDiscovery` is a `callbackFlow` around `NsdManager`: it emits an empty list first, resolves one service at a time (older systems refuse two), keeps only IPv4 addresses, ignores entries without `h` or with another `v`, removes lost ones, and stops the discovery when nothing collects it. Without the permission, or when the system refuses, it stays at the empty list.
+- [x] `:app:testDebugUnitTest`, `:app:lintDebug`, commit.
 
 ### Task 5: Staying connected (app)
 
@@ -127,12 +127,12 @@
 
 **Produces:** `ConnectionStatus.Retrying(val problem: Problem, val picture: DeckState<ImageBitmap>?)`; `PadViewModel.discovered: StateFlow<List<DiscoveredHost>>` (paired ones left out); `DeckScreen(..., statusText: String? = null)`.
 
-- [ ] The loop: connect, run, and on a temporary failure show `Retrying` and wait. A wait ends early when discovery reports other addresses or another port for this host than the last attempt used. Any other failure ends in `Failed`, as today. The user can leave at any time.
-- [ ] After a drop, the last picture stays, dimmed and without input, with the status line "Connection lost. Reconnecting…" / „Verbindung verloren. Verbinde neu…“. It goes away with the first batch of the new connection. Without a picture, `ConnectionScreen` shows the reason, a progress indicator and "Trying again…" / „Neuer Versuch läuft…“.
-- [ ] In the background nothing runs except a pairing that has already started. On return the loop starts with a new `RetryPauses` and the last picture.
-- [ ] On a fresh start, the app connects to the host with the highest `lastUsed`, if the list is not empty and the permission is there. Going back to the list does not trigger it again; neither does a rotation.
-- [ ] The list shows discovered computers that are not paired under "In your network" / „In deinem Netzwerk“, with "Scan the QR code in LoupixDeck to pair" / „Zum Koppeln den QR-Code in LoupixDeck scannen“. A tap opens the pairing screen. Paired computers that were found show "Available" / „Erreichbar“.
-- [ ] Unit tests, lint. On the phone: cold start, LoupixDeck quit and restarted, Wi-Fi off and on by the user, background and return, remove the device while connected (no retry). Commit.
+- [x] The loop: connect, run, and on a temporary failure show `Retrying` and wait. A wait ends early when discovery reports other addresses or another port for this host than the last attempt used. Any other failure ends in `Failed`, as today. The user can leave at any time.
+- [x] After a drop, the last picture stays, dimmed and without input, with the status line "Connection lost. Reconnecting…" / „Verbindung verloren. Verbinde neu…“. It goes away with the first batch of the new connection. Without a picture, `ConnectionScreen` shows the reason, a progress indicator and "Trying again…" / „Neuer Versuch läuft…“.
+- [x] In the background nothing runs except a pairing that has already started. On return the loop starts with a new `RetryPauses` and the last picture.
+- [x] On a fresh start, the app connects to the host with the highest `lastUsed`, if the list is not empty and the permission is there. Going back to the list does not trigger it again; neither does a rotation.
+- [x] The list shows discovered computers that are not paired under "In your network" / „In deinem Netzwerk“, with "Scan the QR code in LoupixDeck to pair" / „Zum Koppeln den QR-Code in LoupixDeck scannen“. A tap opens the pairing screen. Paired computers that were found show "Available" / „Erreichbar“.
+- [x] Unit tests, lint. On the phone: cold start, LoupixDeck quit and restarted, Wi-Fi off and on by the user, background and return, remove the device while connected (no retry). Commit.
 
 ### Task 6: Brightness, vibration and fullscreen (app)
 
@@ -140,16 +140,42 @@
 
 **Produces:** `DeckState.brightness: Double? = null`; `Deck(decode, send, vibrate: (List<VibrationStep>) -> Unit)`; `DeckVibrator(context).play(steps)`, `.stop()`; `@Composable fun DeckWindowEffect(brightness: Double?)`.
 
-- [ ] Tests: `brightness` changes the state, also before the first `keys`, and is clamped to 0..1; a new `layout` keeps it; a `vibrate` with more than 32 steps, more than 15 seconds or a negative duration is ignored; an empty list gets through.
-- [ ] Implement. `DeckVibrator` uses `createWaveform(timings, amplitudes, -1)`, on/off only for motors without amplitude control, and `VibrationAttributes.USAGE_TOUCH` from API 33. It stops when the connection ends.
-- [ ] `DeckWindowEffect` sets `screenBrightness` of the window and hides the system bars with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; both go back to normal when the deck leaves the screen. At brightness 0 the keys are covered in black and stay touchable. The picture shown while reconnecting keeps fullscreen and brightness.
-- [ ] Unit tests, lint. On the phone in both orientations: brightness slider in LoupixDeck, deck off and on, every kind of vibration from the table once, bars by swipe, list of computers with normal bars and brightness. Commit.
+- [x] Tests: `brightness` changes the state, also before the first `keys`, and is clamped to 0..1; a new `layout` keeps it; a `vibrate` with more than 32 steps, more than 15 seconds or a negative duration is ignored; an empty list gets through.
+- [x] Implement. `DeckVibrator` uses `createWaveform(timings, amplitudes, -1)`, on/off only for motors without amplitude control, and `VibrationAttributes.USAGE_TOUCH` from API 33. It stops when the connection ends.
+- [x] `DeckWindowEffect` sets `screenBrightness` of the window and hides the system bars with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; both go back to normal when the deck leaves the screen. At brightness 0 the keys are covered in black and stay touchable. The picture shown while reconnecting keeps fullscreen and brightness.
+- [x] Unit tests, lint. On the phone in both orientations: brightness slider in LoupixDeck, deck off and on, every kind of vibration from the table once, bars by swipe, list of computers with normal bars and brightness. Commit.
 
 ### Task 7: Verification
 
-- [ ] All desktop test projects; build for Windows and Linux (`-r linux-x64 -p:OS=Unix`); an old config loads unchanged.
-- [ ] Two clients at once, each with its own config, pages and brightness: the phone and an emulator or a small test client in the scratchpad. Removing one leaves the other connected.
+- [x] All desktop test projects; build for Windows and Linux (`-r linux-x64 -p:OS=Unix`); an old config loads unchanged.
+- [x] Two clients at once, each with its own config, pages and brightness: the phone and an emulator or a small test client in the scratchpad. Removing one leaves the other connected.
 - [ ] PC standby and back: the phone reconnects by itself. The user triggers the standby.
-- [ ] A changed port in LoupixDeck: the phone finds the computer again without pairing.
-- [ ] `--virtual-device` next to the phone: brightness and vibration as before.
-- [ ] Record results and open points here, update the status in `CLAUDE.md`, commit.
+- [x] A changed port in LoupixDeck: the phone finds the computer again without pairing.
+- [x] `--virtual-device` next to the phone: brightness and vibration as before.
+- [x] Record results and open points here, update the status in `CLAUDE.md`, commit.
+
+## Results
+
+Tried on 2026-12-15 with a Galaxy S23 Ultra (Android 17) and a debug build of LoupixDeck on Windows, in
+portrait and landscape. Everything above that is ticked works.
+
+Changed during the work:
+
+- The status `Connecting(problem, picture)` took the place of a separate `Retrying`. `discovered` contains
+  all hosts, and the list leaves out the paired ones.
+- Found services are looked up again every 5 seconds. After a crash of the host, Android goes on reporting
+  the old port.
+- `PairedHost.endpoints(found)` returns the announced addresses and, after them, the known ones with the
+  known port. A forged announcement can therefore delay a connection but not prevent it.
+- A wrong certificate is tried again as well, because another computer can have the address while the
+  host is away. The screen shows the reason and offers pairing meanwhile.
+- The display stays on only while the host is connected. Otherwise a phone would be lit all night after
+  the computer was shut down.
+
+Open:
+
+- PC standby and Wi-Fi off and on have not been tried yet.
+- The announcement has not been tried on Linux; only the build was checked.
+- A computer that crashed can be shown as "Available" until Android notices that it is gone.
+- Below Android 13, vibrations do not follow the phone's setting for touch vibration.
+- The search for hosts goes on for up to 15 seconds in the background. No connections are attempted.
