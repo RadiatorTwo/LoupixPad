@@ -22,6 +22,12 @@ class ProtocolTest {
             code = "code-1",
         )
         assertEquals(PairingLink.ParseResult.Valid(expected), PairingLink.parse("  $link\n"))
+        for (address in listOf("a..b", "..", "a".repeat(64))) {
+            assertEquals(
+                PairingLink.ParseResult.Invalid,
+                PairingLink.parse(link.replace(Regex("a=[^&]*"), "a=$address")),
+            )
+        }
         // Keyboards like to capitalise the first word.
         assertEquals(PairingLink.ParseResult.Valid(expected), PairingLink.parse(link.replaceFirst("https", "Https")))
     }

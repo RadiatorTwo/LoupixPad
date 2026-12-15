@@ -35,15 +35,19 @@ data class PairedHost(
  * The paired hosts in a JSON file. The file belongs in the directory without backups, because a token
  * is worthless on another phone. Call [load] and the changes away from the main thread.
  */
-class HostStore(file: File) {
-    private val file = AtomicFile(file)
+class HostStore(private val path: File) {
+    private val file = AtomicFile(path)
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(PairedHost.serializer())
     private val mutableHosts = MutableStateFlow<List<PairedHost>>(emptyList())
 
     val hosts: StateFlow<List<PairedHost>> = mutableHosts.asStateFlow()
 
+    private var loaded = false
+
+    /** Reads the file. A damaged one is kept as `.bad`, because the next change replaces it. */
     @Synchronized
+    @Throws(IOException::class)
     fun load() {
         mutableHosts.value = try {
             json.decodeFromString(serializer, file.readFully().decodeToString())
@@ -51,14 +55,17 @@ class HostStore(file: File) {
             emptyList()
         } catch (e: SerializationException) {
             Log.w(TAG, "The list of hosts is damaged", e)
+            path.copyTo(File(path.path + ".bad"), overwrite = true)
             emptyList()
         }
+        loaded = true
     }
 
     /** Adds [host] or replaces the one with the same id. */
     @Synchronized
     @Throws(IOException::class)
     fun save(host: PairedHost) {
+        ensureLoaded()
         val current = mutableHosts.value
         val index = current.indexOfFirst { it.id == host.id }
         write(if (index < 0) current + host else current.toMutableList().apply { set(index, host) })
@@ -66,7 +73,15 @@ class HostStore(file: File) {
 
     @Synchronized
     @Throws(IOException::class)
-    fun remove(id: String) = write(mutableHosts.value.filter { it.id != id })
+    fun remove(id: String) {
+        ensureLoaded()
+        write(mutableHosts.value.filter { it.id != id })
+    }
+
+    /** A list that could not be read must not be replaced by a shorter one. */
+    private fun ensureLoaded() {
+        if (!loaded) load()
+    }
 
     private fun write(hosts: List<PairedHost>) {
         if (hosts == mutableHosts.value) return

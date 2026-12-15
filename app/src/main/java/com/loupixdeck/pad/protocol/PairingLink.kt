@@ -3,6 +3,7 @@ package com.loupixdeck.pad.protocol
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** The content of the pairing QR code. */
 data class PairingLink(
@@ -32,7 +33,9 @@ data class PairingLink(
             } catch (_: URISyntaxException) {
                 return ParseResult.Invalid
             }
-            if (!uri.scheme.equals("https", ignoreCase = true) ||uri.path != "/pair" || uri.rawFragment == null) return ParseResult.Invalid
+            if (!uri.scheme.equals("https", ignoreCase = true) || uri.path != "/pair" || uri.rawFragment == null) {
+                return ParseResult.Invalid
+            }
 
             val values = uri.rawFragment.split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
             val version = values["v"]?.toIntOrNull() ?: return ParseResult.Invalid
@@ -60,6 +63,8 @@ data class PairingLink(
             ""
         }
 
-        private fun isAddress(value: String) = value.isNotEmpty() && value.all { it.isLetterOrDigit() || it in ".-" }
+        // The second check refuses what looks right but cannot be connected to, such as "a..b".
+        private fun isAddress(value: String) = value.isNotEmpty() && value.all { it.isLetterOrDigit() || it in ".-" } &&
+            "https://$value/".toHttpUrlOrNull() != null
     }
 }

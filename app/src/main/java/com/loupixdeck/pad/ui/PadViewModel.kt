@@ -73,7 +73,13 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
 
     init {
-        viewModelScope.launch(Dispatchers.IO) { store.load() }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                store.load()
+            } catch (e: IOException) {
+                Log.w(TAG, "The hosts could not be read", e)
+            }
+        }
     }
 
     fun showHosts() {
@@ -167,7 +173,14 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     // Not cancellable: the host already counts this device as paired.
                     withContext(NonCancellable + Dispatchers.IO) {
-                        store.save(host(result).preferring(result.address))
+                        val paired = host(result).preferring(result.address)
+                        try {
+                            store.save(paired)
+                        } catch (e: IOException) {
+                            // A stored host only misses its new name or address order.
+                            if (hosts.value.none { it.encryptedToken == paired.encryptedToken }) throw e
+                            Log.w(TAG, "The host could not be updated", e)
+                        }
                     }
                     currentCoroutineContext().ensureActive()
                 } catch (e: CancellationException) {

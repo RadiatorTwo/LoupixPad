@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import android.util.Log
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -13,10 +14,14 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Encrypts tokens with a key that never leaves the Android Keystore. */
 class TokenCipher {
-    fun encrypt(token: String): String {
+    @Throws(GeneralSecurityException::class)
+    fun encrypt(token: String): String = try {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encrypted = cipher.iv + cipher.doFinal(token.toByteArray())
-        return Base64.getEncoder().encodeToString(encrypted)
+        Base64.getEncoder().encodeToString(encrypted)
+    } catch (e: ProviderException) {
+        // How the Keystore reports its own failures, as a runtime exception.
+        throw GeneralSecurityException(e)
     }
 
     /** Null when the key is gone or the text was changed; the host has to be paired again then. */
@@ -27,6 +32,9 @@ class TokenCipher {
         String(cipher.doFinal(bytes, IV_LENGTH, bytes.size - IV_LENGTH))
     } catch (e: GeneralSecurityException) {
         Log.w(TAG, "A token cannot be decrypted", e)
+        null
+    } catch (e: ProviderException) {
+        Log.w(TAG, "The Keystore failed", e)
         null
     } catch (e: IllegalArgumentException) {
         Log.w(TAG, "A token is damaged", e)
