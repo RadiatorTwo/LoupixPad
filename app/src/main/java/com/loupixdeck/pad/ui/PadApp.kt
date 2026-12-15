@@ -1,0 +1,89 @@
+package com.loupixdeck.pad.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+/** Shows the screen the view model is on. */
+@Composable
+fun PadApp(viewModel: PadViewModel) {
+    val screen by viewModel.screen.collectAsStateWithLifecycle()
+    val hosts by viewModel.hosts.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val withLocalNetwork = rememberLocalNetworkGate()
+
+    BackHandler(enabled = screen != Screen.Hosts) { viewModel.showHosts() }
+
+    when (val current = screen) {
+        Screen.Hosts -> HostsScreen(
+            hosts = hosts,
+            onConnect = { host ->
+                withLocalNetwork({ viewModel.permissionDenied(host.id, host.name) }) { viewModel.connect(host) }
+            },
+            onRemove = viewModel::remove,
+            onAdd = viewModel::showPairing,
+        )
+        Screen.Pair -> PairScreen(
+            onLink = { link ->
+                withLocalNetwork({ viewModel.permissionDenied(link.hostId, link.hostName) }) { viewModel.pair(link) }
+            },
+            onBack = viewModel::showHosts,
+        )
+        is Screen.Connection -> ConnectionScreen(
+            hostName = current.hostName,
+            status = current.status,
+            canRetry = hosts.any { it.id == current.hostId },
+            onRetry = {
+                withLocalNetwork({ viewModel.permissionDenied(current.hostId, current.hostName) }) { viewModel.retry() }
+            },
+            onPair = viewModel::showPairing,
+            onOpenSettings = { openAppSettings(context) },
+            onBack = viewModel::showHosts,
+        )
+    }
+}
+
+/**
+ * Runs an action that needs the local network, after asking for the permission where the system has
+ * one. Without it, connections run into a timeout that looks like a host that is switched off.
+ */
+@Composable
+private fun rememberLocalNetworkGate(): (onDenied: () -> Unit, action: () -> Unit) -> Unit {
+    val context = LocalContext.current
+    var waiting by remember { mutableStateOf<Pair<() -> Unit, () -> Unit>?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val (onDenied, action) = waiting ?: return@rememberLauncherForActivityResult
+        waiting = null
+        if (granted) action() else onDenied()
+    }
+    return { onDenied, action ->
+        if (Build.VERSION.SDK_INT < 37 || context.isGranted(Manifest.permission.ACCESS_LOCAL_NETWORK)) {
+            action()
+        } else if (waiting == null) {
+            waiting = onDenied to action
+            launcher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+    }
+}
+
+internal fun Context.isGranted(permission: String) =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+internal fun openAppSettings(context: Context) = context.startActivity(
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+)

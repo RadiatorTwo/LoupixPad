@@ -1,0 +1,60 @@
+package com.loupixdeck.pad.protocol
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ProtocolTest {
+    private val fingerprint = "9qxZGsMIvL-_cGDWbIsdgNS_3e3nHEhyoXl2fLa4hBc"
+
+    // Written the way the desktop test PairingLinkEscapesItsValues expects LoupixDeck to write it.
+    private val link = "https://192.168.1.5:47815/pair#v=1&h=host1&n=B%C3%BCro%20%26%20Co%20%231" +
+        "&a=192.168.1.5,10.0.0.2&f=$fingerprint&c=code-1"
+
+    @Test
+    fun linkIsParsed() {
+        val expected = PairingLink(
+            hostId = "host1",
+            hostName = "Büro & Co #1",
+            addresses = listOf("192.168.1.5", "10.0.0.2"),
+            port = 47815,
+            fingerprint = fingerprint,
+            code = "code-1",
+        )
+        assertEquals(PairingLink.ParseResult.Valid(expected), PairingLink.parse("  $link\n"))
+    }
+
+    @Test
+    fun otherVersionIsRecognised() {
+        assertEquals(PairingLink.ParseResult.OtherVersion, PairingLink.parse(link.replace("v=1", "v=2")))
+    }
+
+    @Test
+    fun otherCodesAreInvalid() {
+        val invalid = listOf(
+            "",
+            "hello world",
+            "https://example.com",
+            link.replace("https", "http"),
+            link.substringBefore('#'),
+            link.replace(":47815", ""),
+            link.replace("&c=code-1", ""),
+            link.replace("&f=$fingerprint", "&f=short"),
+            link.replace("a=192.168.1.5,10.0.0.2", "a=evil.example/x?,"),
+            link.replace("n=B", "n=%ZZ").replace("h=host1", "h="),
+        )
+        for (text in invalid) assertEquals(text, PairingLink.ParseResult.Invalid, PairingLink.parse(text))
+    }
+
+    @Test
+    fun messageRoundTrip() {
+        val client = ClientInfo("Phone", "android", "0.1.0")
+        assertEquals(
+            """{"type":"pair","protocol":{"major":1,"minor":0},"capabilities":[],"code":"abc",""" +
+                """"client":{"name":"Phone","kind":"android","version":"0.1.0"}}""",
+            Message.pair("abc", client).encode(),
+        )
+        assertEquals(Message("ping", n = 17), Message.decode("""{"type":"ping","n":17,"later":{"a":1}}"""))
+        for (text in listOf("", "[]", "{}", """{"type":""", """{"type":"ping","n":"x"}""")) assertNull(Message.decode(text))
+    }
+}

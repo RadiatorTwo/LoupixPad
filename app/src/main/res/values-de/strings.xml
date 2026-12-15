@@ -1,4 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="start_not_connected">Nicht verbunden</string>
+    <string name="back">Zurück</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="open_settings">App-Einstellungen öffnen</string>
+
+    <string name="hosts_add">Hinzufügen</string>
+    <string name="hosts_empty_title">Mit LoupixDeck verbinden</string>
+    <string name="hosts_empty_message">In LoupixDeck „Remote-Decks“ öffnen, einschalten und den QR-Code anzeigen. Dann hier scannen.</string>
+    <string name="hosts_scan">QR-Code scannen</string>
+    <string name="hosts_remove">Entfernen</string>
+    <string name="hosts_remove_title">Computer entfernen</string>
+    <string name="hosts_remove_message">„%1$s“ aus dieser App entfernen? Für eine neue Verbindung muss wieder ein QR-Code gescannt werden.</string>
+
+    <string name="pair_title">Mit LoupixDeck koppeln</string>
+    <string name="pair_instructions">Die Kamera auf den QR-Code in LoupixDeck richten. Oder dort den Link kopieren und hier einfügen.</string>
+    <string name="pair_link">Kopplungslink</string>
+    <string name="pair_connect">Verbinden</string>
+    <string name="pair_invalid">Das ist kein Kopplungscode von LoupixDeck.</string>
+    <string name="pair_other_version">Dieser Code stammt von einer anderen Version von LoupixDeck. LoupixDeck und LoupixPad aktualisieren.</string>
+    <string name="pair_camera_refused">LoupixPad darf die Kamera nicht verwenden. Den Zugriff erlauben oder stattdessen den Kopplungslink einfügen.</string>
+    <string name="pair_camera_unavailable">Die Kamera ist nicht verfügbar. Stattdessen den Kopplungslink einfügen.</string>
+
+    <string name="connection_connecting">Verbindung wird hergestellt …</string>
+    <string name="connection_connected">Verbunden</string>
+    <string name="connection_no_deck">Diese Version von LoupixPad kann noch keine Tasten anzeigen.</string>
+    <string name="connection_retry">Erneut versuchen</string>
+    <string name="connection_pair_again">Neu koppeln</string>
+
+    <string name="problem_permission">LoupixPad braucht die Berechtigung, Geräte im lokalen Netzwerk zu erreichen. Ohne sie ist keine Verbindung zu LoupixDeck möglich.</string>
+    <string name="problem_storage">Die Zugangsdaten für diesen Computer konnten nicht gespeichert oder gelesen werden. Neu koppeln.</string>
+    <string name="problem_unreachable">Der Computer ist nicht erreichbar. Prüfen, ob LoupixDeck läuft, ob Remote-Decks eingeschaltet und in der Firewall des Computers zugelassen sind und ob beide Geräte im selben Netzwerk sind.</string>
+    <string name="problem_certificate">Der Computer weist sich nicht als der gekoppelte aus, daher hat LoupixPad keine Verbindung hergestellt. Falls LoupixDeck zurückgesetzt wurde, neu koppeln.</string>
+    <string name="problem_update_host">Dieses LoupixDeck ist zu alt für diese App. LoupixDeck aktualisieren.</string>
+    <string name="problem_update_app">Diese App ist zu alt für dieses LoupixDeck. LoupixPad aktualisieren.</string>
+    <string name="problem_code">Der Code ist abgelaufen oder wurde schon verwendet. In LoupixDeck einen neuen anzeigen.</string>
+    <string name="problem_removed">Dieses Gerät wurde in LoupixDeck entfernt.</string>
+    <string name="problem_rate_limited">Zu viele fehlgeschlagene Versuche. Eine Minute warten und erneut versuchen.</string>
+    <string name="problem_replaced">Dieses Gerät hat sich ein zweites Mal verbunden, daher wurde diese Verbindung geschlossen.</string>
+    <string name="problem_host">LoupixDeck hat einen Fehler gemeldet. Erneut versuchen.</string>
+    <string name="problem_lost">Die Verbindung wurde unterbrochen.</string>
 </resources>
