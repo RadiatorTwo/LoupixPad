@@ -51,13 +51,13 @@
 - Desktop: `RemoteDeckMessage.Values` (`IReadOnlyList<DialValue>`), `Turn` (`int?`); `DialValue(int Index, string Label, double? Value, string Text)`; types `Dials`, `Dial`.
 - App: `Message.dials: Int?`, `values: List<DialValue>?`, `turn: Int?`; `DialValue(val index: Int, val label: String = "", val value: Double? = null, val text: String? = null)`; types `DIALS`, `DIAL`.
 
-- [ ] Specify, with the version raised to 1.3 in text and examples:
+- [x] Specify, with the version raised to 1.3 in text and examples:
   - `dials` in `layout` is 0 to 6. Dials are counted from 0. With dials on both sides, the first half (rounded up) is on the left, each side in order. A host without dials sends 0.
   - Host to client: `{ "type": "dials", "values": [{ "index": 0, "label": "Volume", "value": 0.42, "text": "42%" }] }`. Sent after `layout` and on changes. An entry replaces everything known about that dial; dials that are not listed stay as they are. `value` is from 0 to 1. A missing `value` means a dial without a scale, a missing `text` one without a caption. It is not answered.
   - Client to host: `{ "type": "dial", "index": 0, "turn": -3 }`, positive is clockwise, -100 to 100 without 0, and steps may be added up. `{ "type": "dial", "index": 0, "down": true }` and `false` for a press. The host ignores an unknown index, a turn outside the range, and a repeated `down` or `up`. Held dials are released when the connection ends.
   - Layout: when the user changes the grid, the host closes the connection without `rejected`. The client connects again and gets the new `layout`.
-- [ ] Test each message against the JSON above on both sides, see the tests fail, implement, see them pass.
-- [ ] Commit in each repository.
+- [x] Test each message against the JSON above on both sides, see the tests fail, implement, see them pass.
+- [x] Commit in each repository.
 
 ### Task 2: Fit a config to a shape (desktop)
 
@@ -69,7 +69,7 @@
 - `LoupedeckConfig.GridColumns`, `GridRows` (`int?`, not written when null; only remote decks set them).
 - `static class ShapeFitter { static void Fit(LoupedeckConfig config, RemoteDeckShape shape); }`
 
-- [ ] Tests:
+- [x] Tests:
   - `ShrinkAndGrowBringsEveryKeyBack`: a 4 x 3 page with 12 different keys goes to 3 x 2, 8 x 8, 1 x 1 and back to 4 x 3. Every key object is at its old index with its old `Index`, and `ParkedKeys` is empty. Also through JSON between the steps.
   - `KeyKeepsRowAndColumn`: from 4 to 5 columns, the key at index 4 is at index 5 and index 4 is empty.
   - `FolderTilesParkInsteadOfMoving`: a folder with two pages, keys on all free cells, 4 x 3 to 4 x 2 and back. Nothing lies under a Back or Next tile in between (`FolderGrid.BackSlotIndex`, `NextSlotIndex`), and afterwards all keys are in their old cells. Nested folders too.
@@ -77,8 +77,8 @@
   - `EveryProfileIsFitted`: pages in inactive workspaces and profiles, in `CompanionLink.OwnProfiles` and in `ParkedCompanionProfiles.Profiles`. Folders with `IsMirror` are left alone.
   - `OldConfigIsFourByThree`: a config of stage 3 without the new fields is unchanged by the default shape except for dials added up to 2; with 5 x 3 its keys keep row and column.
   - `DialsOnlyGrow`: 6 assigned dials, shape with 1 dial: all 6 stay in the page.
-- [ ] Implement `Fit`. Nothing to do for touch pages when the stored grid equals the shape. Otherwise, for each page: place the keys of the page first and the parked ones after them, each at its row and column, when that cell is inside the grid, not covered by a folder tile and free. Keys move as objects. Those that do not fit are parked, unless `ButtonSnapshot.IsEmpty`. Surplus keys of imported pages count with the old columns, so they are parked below the grid. Then pad the rotary pages and store the new grid.
-- [ ] Run the test project, commit.
+- [x] Implement `Fit`. Nothing to do for touch pages when the stored grid equals the shape. Otherwise, for each page: place the keys of the page first and the parked ones after them, each at its row and column, when that cell is inside the grid, not covered by a folder tile and free. Keys move as objects. Those that do not fit are parked, unless `ButtonSnapshot.IsEmpty`. Surplus keys of imported pages count with the old columns, so they are parked below the grid. Then pad the rotary pages and store the new grid.
+- [x] Run the test project, commit.
 
 ### Task 3: Shape per device (desktop)
 
@@ -91,15 +91,15 @@
 - `RemoteDeckLink(string deviceId, RemoteDeckShape shape)`, `RemoteDeckLink.Shape`, `RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDeckShape> shapeOf)`, `RemoteDeckLinks.Replace(string deviceId)`, `RemoteDeckLink RemoteDeckLinks.Connect(...)`; `RemoteDeckDevice.Link`.
 - `IRemoteDeckService.SetShape(string deviceId, RemoteDeckShape shape)`; `Task IDeviceController.SaveConfigAsync()` (exists in the class).
 
-- [ ] Tests:
+- [x] Tests:
   - A `remote-devices.json` of stage 3 gives every device the default shape. A stored shape survives a reload, a removal and a takeover. Values outside the limits in the file are clamped.
   - `NewShapeStartsOver`: with a connected client, `SetShape` closes the socket without `rejected`. The deck is detached, also when the client never returns. The next connection gets `layout` with the new numbers, then keys starting with batch 1. The end of the old connection does not detach the new deck. The same shape again does nothing.
   - `HeldKeyIsReleasedByANewShape`.
   - The device has the columns, rows, key count and `RotaryCount` of its link, and a press on the last key of an 8 x 8 grid raises `OnTouch` with slot 63.
-- [ ] Implement. `Replace` ends the old link's loops and releases its held input, creates the new link, marks the deck as detached and raises `AttachedChanged`. The server then closes the session with `EndpointUnavailable`. `Register` uses the link that `Connect` returns, so a shape set in between cannot leave it on the old one. A link is no longer the same one for as long as the app runs; correct the comment at `RemoteDeckLinks.Get`.
-- [ ] `AddDeviceServices` fetches the link once, derives geometry from it (`resolved` with a changed `Info`), gives the same link to the device and calls `ShapeFitter.Fit` after `EnsureDefaultProfile`, for remote decks only.
-- [ ] `ReconcileRemoteDecksAsync` also detaches a host whose device does not run on the current link. Before attaching a deck that it detached, it awaits `SaveConfigAsync` of the old controller, because the save in `Shutdown` is only queued and would overwrite the fitted config. A deck that was selected in the main window is selected again.
-- [ ] Run all test projects (`dotnet test LoupixDeck.slnx`), commit.
+- [x] Implement. `Replace` ends the old link's loops and releases its held input, creates the new link, marks the deck as detached and raises `AttachedChanged`. The server then closes the session with `EndpointUnavailable`. `Register` uses the link that `Connect` returns, so a shape set in between cannot leave it on the old one. A link is no longer the same one for as long as the app runs; correct the comment at `RemoteDeckLinks.Get`.
+- [x] `AddDeviceServices` fetches the link once, derives geometry from it (`resolved` with a changed `Info`), gives the same link to the device and calls `ShapeFitter.Fit` after `EnsureDefaultProfile`, for remote decks only.
+- [x] `ReconcileRemoteDecksAsync` also detaches a host whose device does not run on the current link. Before attaching a deck that it detached, it awaits `SaveConfigAsync` of the old controller, because the save in `Shutdown` is only queued and would overwrite the fitted config. A deck that was selected in the main window is selected again.
+- [x] Run all test projects (`dotnet test LoupixDeck.slnx`), commit.
 
 ### Task 4: Dials in link and device (desktop)
 
@@ -111,15 +111,15 @@
 - `RemoteDeckLink.SetDials(IReadOnlyList<DialValue> dials)`, events `DialTurned(int index, int steps)`, `DialPressed(int index, bool down)`.
 - `virtual bool LoupedeckDevice.ShowsDialValues` (`false`), `virtual void LoupedeckDevice.SetDials(IReadOnlyList<DialValue> dials)` (does nothing); protected `EmitButton(ButtonType, ButtonEventType)` and `EmitRotate(ButtonType, sbyte)`.
 
-- [ ] Tests:
+- [x] Tests:
   - `OnlyChangedDialsAreSent`: two dials, then one new value, gives a message with both and one with the changed dial. The same values again send nothing. A client that connects later gets all dials after `layout`.
   - `DialFloodIsLimited`: 500 values within 100 ms lead to at most 6 messages, and the last one has the last value. No message while two batches are unanswered.
   - `OddValuesAreTamed`: NaN and infinity become a missing value, 1.7 becomes 1, a null label an empty one.
   - `TurnsArriveInOrder`: turns and key presses raise their events in the order they came. Index 2 of 2 dials, 0, 101 and -101 are ignored. Nothing is merged or dropped.
   - `HeldDialIsReleased` on disconnect; a repeated `down` is ignored.
   - The device raises `OnRotate` and `OnButton` with `KNOB_TL, KNOB_CL, KNOB_BL, KNOB_TR, KNOB_CR, KNOB_BR` for dials 0 to 5.
-- [ ] Implement. All input goes through the existing input channel. Dials leave in the send loop, before the keys, with its pause of 33 ms and its stop at two unanswered batches.
-- [ ] Run the test project, commit.
+- [x] Implement. All input goes through the existing input channel. Dials leave in the send loop, before the keys, with its pause of 33 ms and its stop at two unanswered batches.
+- [x] Run the test project, commit.
 
 ### Task 5: Values from the controller (desktop)
 
@@ -129,14 +129,14 @@
 
 **Produces:** `private void RefreshDialValues()` in the controller; `sealed class LatestOnly(Func<Task> work) { void Request(); }`, which runs `work` in the background, never twice at a time, and once more when a request came meanwhile.
 
-- [ ] Test `LatestOnly`: 100 requests during a slow run lead to exactly one more run; a run that throws does not stop later ones.
-- [ ] Implement `RefreshDialValues`. It does nothing unless `ShowsDialValues`. Otherwise it collects, for each dial of the device:
+- [x] Test `LatestOnly`: 100 requests during a slow run lead to exactly one more run; a run that throws does not stop later ones.
+- [x] Implement `RefreshDialValues`. It does nothing unless `ShowsDialValues`. Otherwise it collects, for each dial of the device:
   - while a plugin folder is open, label and value of its `RotaryOverrides`, as `FolderStripOverrides` and `PullFolderDialValues` do, with index 0 to 5;
   - while exclusive mode owns `RotaryTurn`, an empty label and no value;
   - otherwise `DisplayText` and `ResolveDialAdjustmentValue` of the current rotary page.
   One dial that throws has no value; the others are sent.
-- [ ] Call it at the start of `RedrawSideStrips`, which already runs on start, page and workspace change, wake and the end of takeovers, and from `RefreshDialsForCommand` (when a shown dial is bound to the command), `RefreshAdjustmentIndicator`, `OnRotaryPageChanged`, `OnExclusiveStateChanged` and `RedrawFolderState`, each before its check for side strips. Listen to `PropertyChanged` of the shown dials as `LoupedeckLiveSController.DialLabels.cs` does, so an edited label or command appears at once; `Shutdown` lets go of them.
-- [ ] Run all test projects. Try it with `--virtual-device` for a deck with side strips: strips as before. Commit.
+- [x] Call it at the start of `RedrawSideStrips`, which already runs on start, page and workspace change, wake and the end of takeovers, and from `RefreshDialsForCommand` (when a shown dial is bound to the command), `RefreshAdjustmentIndicator`, `OnRotaryPageChanged`, `OnExclusiveStateChanged` and `RedrawFolderState`, each before its check for side strips. Listen to `PropertyChanged` of the shown dials as `LoupedeckLiveSController.DialLabels.cs` does, so an edited label or command appears at once; `Shutdown` lets go of them.
+- [x] Run all test projects. Try it with `--virtual-device` for a deck with side strips: strips as before. Commit.
 
 ### Task 6: Settings, main window and packages (desktop)
 
@@ -146,10 +146,10 @@
 
 **Produces:** `ProfilePackageManifest.SourceColumns`, `SourceRows` (`int?`, not written when null); `public static string ProfilePackageService.GridWarning(ProfilePackageManifest manifest, DeviceGeometry target)` (null when the grids are equal or the source is unknown).
 
-- [ ] Each row in the list of devices gets selectors for columns (1 to 8), rows (1 to 8) and dials (0 to 6) and "Apply" / „Übernehmen“, enabled only when something differs. A refresh of the list (connect, disconnect) keeps a choice that was not applied yet. Hint: "Keys outside a smaller grid are kept and return when the grid grows again." / „Tasten außerhalb eines kleineren Rasters bleiben erhalten und kehren zurück, wenn es wieder wächst.“ A write error is shown like the one of a removal.
-- [ ] Main window: keys stay square for every grid, as large as fits into 640 x 480. Below them is one knob per dial with its label, only as many as the device has, with selection, editor, drag and drop and context menu as in `LoupedeckLiveSLayout`, and its rotary page pager. Without dials, knobs and pager are hidden.
-- [ ] Test `GridWarning`: 3 x 4 into 4 x 3 and 4 x 3 into 5 x 3 warn and name both grids, equal grids and an old package without the fields do not. Export writes the fields, `ClassifyDevice` adds the warning to its parts, also when the slugs are equal.
-- [ ] Look at it in the running app with 1 x 1, 4 x 3 and 8 x 8, and with 0, 2 and 6 dials. Run all test projects, commit.
+- [x] Each row in the list of devices gets selectors for columns (1 to 8), rows (1 to 8) and dials (0 to 6) and "Apply" / „Übernehmen“, enabled only when something differs. A refresh of the list (connect, disconnect) keeps a choice that was not applied yet. Hint: "Keys outside a smaller grid are kept and return when the grid grows again." / „Tasten außerhalb eines kleineren Rasters bleiben erhalten und kehren zurück, wenn es wieder wächst.“ A write error is shown like the one of a removal.
+- [x] Main window: keys stay square for every grid, as large as fits into 640 x 480. Below them is one knob per dial with its label, only as many as the device has, with selection, editor, drag and drop and context menu as in `LoupedeckLiveSLayout`, and its rotary page pager. Without dials, knobs and pager are hidden.
+- [x] Test `GridWarning`: 3 x 4 into 4 x 3 and 4 x 3 into 5 x 3 warn and name both grids, equal grids and an old package without the fields do not. Export writes the fields, `ClassifyDevice` adds the warning to its parts, also when the slugs are equal.
+- [x] Look at it in the running app with 1 x 1, 4 x 3 and 8 x 8, and with 0, 2 and 6 dials. Run all test projects, commit.
 
 ### Task 7: Dial bars (app)
 
@@ -163,21 +163,40 @@
 - `fun arrangeDeck(width: Float, height: Float, columns: Int, rows: Int, dials: Int): DeckArrangement` in dp, with `data class DeckArrangement(val keySize: Float, val left: Int, val right: Int, val below: Int, val barWidth: Float, val barHeight: Float)`
 - `DeckScreen(..., onTurn: (Int, Int) -> Unit, onDialPress: (Int) -> Unit)`; `@Composable fun DialBar(number, state, onTurn, onPress, modifier)`.
 
-- [ ] Tests:
+- [x] Tests:
   - `Deck`: `layout` with 2 dials gives two empty ones, without the field none, with 9 six. `dials` replaces the listed ones completely, ignores unknown indexes, clamps the value, does not change `batch` and sends no `shown`.
   - `DialSwipe`: with a step of 10, moves of -4, -4, -4 give 0, 0, 1 and keep 2 over; -35 gives 3; down gives negative steps; a change of direction drops what is left over and needs a full step. `isTap` is true until the movement reaches the slop once, and stays false after that.
   - `arrangeDeck`: landscape (wider than high) puts 1, 2, 3, 5 and 6 dials as 1+0, 1+1, 2+1, 3+2 and 3+3 on the sides at full height; portrait puts all below. Without dials the key size is today's. For every grid and dial count on 360 x 780 and 780 x 360, everything fits on the screen, and bars are at least 44 wide and, in portrait, 140 high.
-- [ ] Implement `DialBar`: a rounded bar filled from the bottom up to `value`, `text` in the middle, `label` at the bottom, each on one line with an ellipsis. Without a value there is no fill, only the label. Touching brightens it at once. A step is 14 dp. One finger controls a bar until it lifts, also outside; others are ignored on that bar. A lift without movement presses the dial; a cancelled gesture does not. Bars and keys work at the same time.
-- [ ] In portrait, the bars keep clear of the gesture area at the bottom (`WindowInsets.safeGestures`). Off, dimmed and status overlay cover the bars as they do the keys.
-- [ ] For TalkBack: the label, or "Dial 1" / „Regler 1“, the text as state, click to press, and the actions "Turn up" / „Hochdrehen“ and "Turn down" / „Herunterdrehen“.
-- [ ] `:app:testDebugUnitTest`, `:app:lintDebug`. On the phone in both orientations with 0, 1, 2, 3 and 6 dials. Show the portrait layout to the user, because the design calls it tentative. Commit.
+- [x] Implement `DialBar`: a rounded bar filled from the bottom up to `value`, `text` in the middle, `label` at the bottom, each on one line with an ellipsis. Without a value there is no fill, only the label. Touching brightens it at once. A step is 14 dp. One finger controls a bar until it lifts, also outside; others are ignored on that bar. A lift without movement presses the dial; a cancelled gesture does not. Bars and keys work at the same time.
+- [x] In portrait, the bars keep clear of the gesture area at the bottom (`WindowInsets.safeGestures`). Off, dimmed and status overlay cover the bars as they do the keys.
+- [x] For TalkBack: the label, or "Dial 1" / „Regler 1“, the text as state, click to press, and the actions "Turn up" / „Hochdrehen“ and "Turn down" / „Herunterdrehen“.
+- [x] `:app:testDebugUnitTest`, `:app:lintDebug`. On the phone in both orientations with 0, 1, 2, 3 and 6 dials. Show the portrait layout to the user, because the design calls it tentative. Commit.
 
 ### Task 8: Verification
 
-- [ ] All desktop test projects; build for Windows and Linux (`-r linux-x64 -p:OS=Unix`); app unit tests and lint.
-- [ ] Back up the config folder first. Then start with the files of stage 3: same keys in the same cells, two dials added.
-- [ ] On the phone: 4 x 3 to 3 x 2, 8 x 8 and back, with keys in all cells, on two pages, in a folder with two pages and in an inactive profile. Every key is back in its place and runs its command. Also with the phone away during the change.
-- [ ] Dials on the phone: volume turned slowly and fast, pressed, changed from outside while the phone watches; page change; a plugin folder with dial overrides; a label edited in LoupixDeck.
-- [ ] `--virtual-device` with side strips next to the phone: dials and strips as before.
-- [ ] The app of stage 3 against the new host with 2 dials: keys work, no dials, no stall.
-- [ ] Record results and open points here, update the status in `CLAUDE.md`, commit.
+- [x] All desktop test projects; build for Windows and Linux (`-r linux-x64 -p:OS=Unix`); app unit tests and lint.
+- [x] Back up the config folder first. Then start with the files of stage 3: same keys in the same cells, two dials added.
+- [x] On the phone: 4 x 3 to 3 x 2, 8 x 8 and back, with keys in all cells, on two pages, in a folder with two pages and in an inactive profile. Every key is back in its place and runs its command. Also with the phone away during the change.
+- [x] Dials on the phone: volume turned slowly and fast, pressed, changed from outside while the phone watches; page change; a plugin folder with dial overrides; a label edited in LoupixDeck.
+- [x] `--virtual-device` with side strips next to the phone: dials and strips as before.
+- [x] The app of stage 3 against the new host with 2 dials: keys work, no dials, no stall.
+- [x] Record results and open points here, update the status in `CLAUDE.md`, commit.
+
+## Results (2026-12-16)
+
+All desktop test projects pass (`RemoteDeck.Tests`: 103), Windows and Linux build, app unit tests and lint pass.
+
+- Config of stage 3: keys in the same cells, grid and two dials added. The old file of the test instance was put back afterwards.
+- Phone and host: 4 x 3 with 24 keys on two pages, and the same in an inactive profile, to 3 x 2, 8 x 8, 5 x 3 and back, partly while the app was closed. Every key was back in its cell with its command.
+- Folders with two pages are covered by `ShapeFitterTests` only.
+- Dials: fast and slow swipes, press, a value changed by something else, labels and values of an open plugin folder, 0 to 6 dials in both orientations, dimmed while the connection is gone.
+- App of stage 3 against the new host with 3 dials: keys and folders work, no dials. It connects again by itself after a grid change.
+- `--virtual-device razer-stream-controller`: side strips as before.
+
+Changed against the plan: bars at the sides are at least 56 dp wide, because "50%" did not fit into 44.
+
+## Open
+
+- Not tried by hand: two fingers at a time on bars and keys, TalkBack on the phone (names are there), double click and drag and drop on the knobs in the main window, a label edited while the phone watches, the import warning in the dialog, the Linux build on Linux.
+- In a grid with one column, the tile for the next page of a folder would be where Back is; Back wins.
+- An editor left open during a grid change edits the old pages.
