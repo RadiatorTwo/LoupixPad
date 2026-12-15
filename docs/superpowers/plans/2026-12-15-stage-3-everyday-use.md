@@ -174,8 +174,7 @@ Changed during the work:
 
 Open:
 
-- PC standby, Wi-Fi off and on, and removing the connected device have not been tried on the phone yet.
-  `ServerTests` and `ReconnectTest` cover the removal.
+- PC standby has not been tried yet.
 - The announcement has not been tried on Linux; only the build was checked.
 - A computer that crashed can be shown as "Available" until Android notices that it is gone.
 - Below Android 13, vibrations do not follow the phone's setting for touch vibration.
