@@ -24,5 +24,7 @@ On Linux and macOS use `./gradlew`. The app runs on Android 8.0 (API 26) and new
 ## Documentation
 
 - [Requirements](docs/requirements.md): what the app has to do
-- [Integration notes](docs/integration-notes.md): how LoupixDeck manages devices today, and the open
-  questions for the protocol
+- [Remote deck design](docs/superpowers/specs/2026-12-15-remote-deck-design.md): the approved design
+  for the app, the desktop side and the protocol
+- [Integration notes](docs/integration-notes.md): how LoupixDeck managed devices before this
+  project

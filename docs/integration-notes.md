@@ -89,6 +89,10 @@ existing buttons to other positions unless the stored pages are converted.
 
 ## Open questions for planning
 
+These were the questions before the design. The approved answers are in the
+[remote deck design](superpowers/specs/2026-12-15-remote-deck-design.md), which wins where the two
+documents differ.
+
 1. Does the new class derive from `LoupedeckDevice`, or is a common base without serial code split off
    first?
 2. What happens to the buttons outside the grid when it shrinks?

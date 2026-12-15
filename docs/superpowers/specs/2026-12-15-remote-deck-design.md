@@ -1,9 +1,8 @@
 # Remote deck: LoupixPad as a device in LoupixDeck
 
-Date: 2026-12-15. Status: draft, waiting for approval.
+Date: 2026-12-15. Status: approved on 2026-12-15.
 
-Points marked **(call)** were not decided by the project owner. They are proposals made while writing
-this document. Paths without a repository name are relative to the `LoupixDeck/` project folder in the
+Points marked **(call)** were proposed while writing this document and approved together with it. Paths without a repository name are relative to the `LoupixDeck/` project folder in the
 LoupixDeck repository. Background on the existing code is in
 [integration-notes.md](../../integration-notes.md).
 
