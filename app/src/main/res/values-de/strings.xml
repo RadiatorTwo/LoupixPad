@@ -43,5 +43,8 @@
     <string name="problem_lost">Die Verbindung wurde unterbrochen.</string>
 
     <string name="deck_key">Taste %1$d</string>
+    <string name="deck_dial">Regler %1$d</string>
+    <string name="deck_dial_up">Hochdrehen</string>
+    <string name="deck_dial_down">Herunterdrehen</string>
     <string name="deck_reconnecting">Verbindung verloren. Verbinde neu…</string>
 </resources>

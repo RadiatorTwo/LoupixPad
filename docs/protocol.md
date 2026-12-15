@@ -1,8 +1,8 @@
 # Remote deck protocol
 
-Version 1.2. This document specifies how a remote deck (the client, for example LoupixPad) talks to
-LoupixDeck (the host). It covers discovery, pairing, greeting, the connection check, keys, brightness
-and vibration. Messages for dials and the rest are added with the stages that need them; see the
+Version 1.3. This document specifies how a remote deck (the client, for example LoupixPad) talks to
+LoupixDeck (the host). It covers discovery, pairing, greeting, the connection check, keys, dials,
+brightness and vibration. Messages for the rest are added with the stages that need them; see the
 [design](superpowers/specs/2026-12-15-remote-deck-design.md).
 
 ## Transport
@@ -69,7 +69,7 @@ The client sends the first message within 5 seconds, either `pair` or `hello`.
 ```json
 {
   "type": "pair",
-  "protocol": { "major": 1, "minor": 2 },
+  "protocol": { "major": 1, "minor": 3 },
   "capabilities": [],
   "imageCache": 128,
   "code": "q3J0...",
@@ -80,7 +80,7 @@ The client sends the first message within 5 seconds, either `pair` or `hello`.
 ```json
 {
   "type": "hello",
-  "protocol": { "major": 1, "minor": 2 },
+  "protocol": { "major": 1, "minor": 3 },
   "capabilities": [],
   "imageCache": 128,
   "id": "4f1c9a0be2d37756",
@@ -94,7 +94,7 @@ The host answers with `welcome`:
 ```json
 {
   "type": "welcome",
-  "protocol": { "major": 1, "minor": 2 },
+  "protocol": { "major": 1, "minor": 3 },
   "capabilities": [],
   "host": { "id": "c0a8...", "name": "DESKTOP", "version": "1.40.0" },
   "device": { "id": "4f1c9a0be2d37756", "token": "pV9x..." }
@@ -113,7 +113,7 @@ The host can send `rejected` as an answer to the greeting or at any later time. 
 connection with code 1008.
 
 ```json
-{ "type": "rejected", "protocol": { "major": 1, "minor": 2 }, "reason": "token-invalid" }
+{ "type": "rejected", "protocol": { "major": 1, "minor": 3 }, "reason": "token-invalid" }
 ```
 
 | Reason | Meaning |
@@ -140,19 +140,26 @@ The receiver answers with `pong` and the same `n`. The host sends a `ping` every
 may send its own. Each side drops the connection when nothing has arrived for 15 seconds. These are
 ordinary messages rather than WebSocket pings, because web pages cannot send or see those.
 
-## Keys
+## Keys and dials
 
-All of this starts after the greeting. Keys are counted from 0, row by row from the top left.
+All of this starts after the greeting. Keys are counted from 0, row by row from the top left. Dials are
+counted from 0 as well.
 
 ### Layout
 
 ```json
-{ "type": "layout", "columns": 4, "rows": 3, "dials": 0, "keySize": 180 }
+{ "type": "layout", "columns": 4, "rows": 3, "dials": 2, "keySize": 180 }
 ```
 
 The host sends it once after the greeting, before anything else in this section. `keySize` is the edge
 length of the key images in pixels; the client scales them to its screen. Keys are empty until they get
 their first image.
+
+`dials` is from 0 to 6; a host without dials sends 0. A client that shows dials on both sides of the keys
+puts the first half (rounded up) on the left and the others on the right, each side in order.
+
+When the user changes the grid, the host closes the connection without `rejected`. The client connects
+again as after any interruption and gets the new `layout`.
 
 ### Images
 
@@ -204,6 +211,34 @@ The client sends it when a finger touches a key and, with `down` set to `false`,
 Several keys can be held at a time. The host ignores an unknown index, a second `down` for a held key and
 an `up` for one that is not held. When the connection ends, the host releases all held keys.
 
+### Dials
+
+```json
+{ "type": "dials", "values": [{ "index": 0, "label": "Volume", "value": 0.42, "text": "42%" }] }
+```
+
+The host sends it after `layout` and whenever something about a dial changes. An entry replaces
+everything known about that dial; dials that are not listed stay as they are. `value` is from 0 to 1. A
+missing `value` means a dial without a scale, a missing `text` one without a caption. The client does not
+answer it, and ignores entries with an unknown index.
+
+### Turning and pressing dials
+
+```json
+{ "type": "dial", "index": 0, "turn": -3 }
+```
+
+`turn` is the number of steps, from -100 to 100 without 0; positive is clockwise. The client may add up
+steps of one dial.
+
+```json
+{ "type": "dial", "index": 0, "down": true }
+```
+
+The client sends it when a dial is pressed and, with `down` set to `false`, when it is released. The host
+ignores an unknown index, a turn outside the range, a second `down` for a held dial and an `up` for one
+that is not held. When the connection ends, the host releases all held dials.
+
 ### Brightness
 
 ```json
@@ -230,7 +265,7 @@ above 0 the same.
 ### Short interruptions
 
 When the connection drops, the device stays active in LoupixDeck for 10 seconds. A client that returns
-gets `layout`, the brightness and the images of all keys again in either case.
+gets `layout`, the brightness, all dials and the images of all keys again in either case.
 
 ## Limits
 

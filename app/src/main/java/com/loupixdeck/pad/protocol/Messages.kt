@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 // The wire format is specified in docs/protocol.md.
 
 const val PROTOCOL_MAJOR = 1
-const val PROTOCOL_MINOR = 2
+const val PROTOCOL_MINOR = 3
 
 object MessageType {
     const val PAIR = "pair"
@@ -25,6 +25,8 @@ object MessageType {
     const val KEY = "key"
     const val BRIGHTNESS = "brightness"
     const val VIBRATE = "vibrate"
+    const val DIALS = "dials"
+    const val DIAL = "dial"
 }
 
 @Serializable
@@ -47,6 +49,10 @@ data class KeyImage(val index: Int, val image: String)
 @Serializable
 data class VibrationStep(val ms: Int, val strength: Double)
 
+/** What a dial shows. Without a [value] from 0 to 1 it has no scale, without a [text] no caption. */
+@Serializable
+data class DialValue(val index: Int, val label: String = "", val value: Double? = null, val text: String? = null)
+
 /** Every control message; the fields a type does not use are null and not written. */
 @Serializable
 data class Message(
@@ -64,12 +70,15 @@ data class Message(
     val n: Long? = null,
     val columns: Int? = null,
     val rows: Int? = null,
+    val dials: Int? = null,
     val keys: List<KeyImage>? = null,
     val images: List<String>? = null,
     val index: Int? = null,
     val down: Boolean? = null,
     val level: Double? = null,
     val steps: List<VibrationStep>? = null,
+    val values: List<DialValue>? = null,
+    val turn: Int? = null,
 ) {
     fun encode(): String = json.encodeToString(serializer(), this)
 

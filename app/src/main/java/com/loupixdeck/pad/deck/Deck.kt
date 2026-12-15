@@ -21,7 +21,11 @@ data class DeckState<I : Any>(
     val keys: List<I?>,
     val batch: Long = 0,
     val brightness: Double? = null,
+    val dials: List<DialState> = emptyList(),
 )
+
+/** What a dial shows. Without a [value] from 0 to 1 it has no scale, without a [text] no caption. */
+data class DialState(val label: String = "", val value: Double? = null, val text: String? = null)
 
 /**
  * The deck of one connection: turns the host's messages into [state] and reports what the user does.
@@ -52,7 +56,18 @@ class Deck<I : Any>(
                     rows = rows,
                     keys = List(columns * rows) { null },
                     brightness = mutableState.value?.brightness,
+                    dials = List((message.dials ?: 0).coerceIn(0, MAX_DIALS)) { DialState() },
                 )
+            }
+            MessageType.DIALS -> {
+                val current = mutableState.value ?: return
+                val dials = current.dials.toMutableList()
+                for (dial in message.values.orEmpty()) {
+                    if (dial.index in dials.indices) {
+                        dials[dial.index] = DialState(dial.label, dial.value?.coerceIn(0.0, 1.0), dial.text)
+                    }
+                }
+                mutableState.value = current.copy(dials = dials)
             }
             MessageType.KEYS -> {
                 val current = mutableState.value ?: return
@@ -86,6 +101,14 @@ class Deck<I : Any>(
 
     fun press(index: Int, down: Boolean) = send(Message(MessageType.KEY, index = index, down = down))
 
+    /** Turns a dial; positive [steps] are clockwise. */
+    fun turn(index: Int, steps: Int) = send(Message(MessageType.DIAL, index = index, turn = steps))
+
+    fun pressDial(index: Int) {
+        send(Message(MessageType.DIAL, index = index, down = true))
+        send(Message(MessageType.DIAL, index = index, down = false))
+    }
+
     private fun isPlayable(steps: List<VibrationStep>) =
         steps.size <= MAX_STEPS && steps.all { it.ms >= 0 } && steps.sumOf { it.ms.toLong() } <= MAX_VIBRATION_MS
 
@@ -93,6 +116,7 @@ class Deck<I : Any>(
         const val MAX_STEPS = 32
         const val MAX_VIBRATION_MS = 15_000L
         const val MAX_SIDE = 16
+        const val MAX_DIALS = 6
         const val IMAGE_KIND: Byte = 1
         const val IMAGE_HEADER_SIZE = 9
     }

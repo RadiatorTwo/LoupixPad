@@ -9,9 +9,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -44,21 +49,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.loupixdeck.pad.R
 import com.loupixdeck.pad.deck.DeckState
+import com.loupixdeck.pad.deck.DialState
 
-private val EmptyKeyColor = Color(0xFF1A1A1A)
-private val KeyBorderColor = Color(0xFF3A3A3A)
+internal val EmptyKeyColor = Color(0xFF1A1A1A)
+internal val KeyBorderColor = Color(0xFF3A3A3A)
 private const val PRESSED_SCALE = 0.92f
 private const val PRESSED_ALPHA = 0.7f
 
 /**
- * The keys, as large as the screen allows. [onShown] gets the batch that is on the screen now. With a
- * [statusText], the keys are dimmed and cannot be pressed.
+ * The keys, as large as the screen allows, and the dials as bars. [onShown] gets the batch that is on
+ * the screen now. With a [statusText], keys and dials are dimmed and take no touches.
  */
 @Composable
 fun DeckScreen(
     state: DeckState<ImageBitmap>,
     onKey: (index: Int, down: Boolean) -> Unit,
     onShown: (batch: Long) -> Unit,
+    onTurn: (dial: Int, steps: Int) -> Unit,
+    onDialPress: (dial: Int) -> Unit,
     modifier: Modifier = Modifier,
     statusText: String? = null,
 ) {
@@ -77,21 +85,40 @@ fun DeckScreen(
             .safeDrawingPadding(),
         contentAlignment = Alignment.Center,
     ) {
-        val keySize = minOf(maxWidth / state.columns, maxHeight / state.rows)
-        Column {
-            for (row in 0 until state.rows) {
-                Row {
-                    for (column in 0 until state.columns) {
-                        val index = row * state.columns + column
-                        DeckKey(
-                            number = index + 1,
-                            image = state.keys[index],
-                            size = keySize,
-                            onPress = { down -> onKey(index, down) },
-                        )
-                    }
-                }
+        // A swipe up from the bottom edge belongs to the system, so the bars there keep clear of it.
+        val gestureArea = if (state.dials.isNotEmpty() && maxWidth <= maxHeight) {
+            WindowInsets.safeGestures.exclude(WindowInsets.safeDrawing).asPaddingValues().calculateBottomPadding()
+        } else {
+            0.dp
+        }
+        val parts = arrangeDeck(
+            maxWidth.value,
+            (maxHeight - gestureArea).value,
+            state.columns,
+            state.rows,
+            state.dials.size,
+        )
+        val bars: @Composable (IntRange) -> Unit = { dials ->
+            for (dial in dials) {
+                DialBar(
+                    number = dial + 1,
+                    state = state.dials[dial],
+                    onTurn = { steps -> onTurn(dial, steps) },
+                    onPress = { onDialPress(dial) },
+                    modifier = Modifier.size(parts.barWidth.dp, parts.barHeight.dp),
+                )
             }
+        }
+        Column(
+            modifier = Modifier.padding(bottom = gestureArea),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                bars(0 until parts.left)
+                KeyGrid(state, parts.keySize.dp, onKey)
+                bars(parts.left until parts.left + parts.right)
+            }
+            Row { bars(0 until parts.below) }
         }
         if (state.brightness == 0.0) {
             // The deck is switched off. This takes no touches, because some keys may still work.
@@ -101,7 +128,31 @@ fun DeckScreen(
     }
 }
 
-/** Covers the keys, so that they get no touches. */
+@Composable
+private fun KeyGrid(
+    state: DeckState<ImageBitmap>,
+    keySize: Dp,
+    onKey: (index: Int, down: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        for (row in 0 until state.rows) {
+            Row {
+                for (column in 0 until state.columns) {
+                    val index = row * state.columns + column
+                    DeckKey(
+                        number = index + 1,
+                        image = state.keys[index],
+                        size = keySize,
+                        onPress = { down -> onKey(index, down) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Covers keys and dials, so that they get no touches. */
 @Composable
 private fun StatusOverlay(text: String, modifier: Modifier = Modifier) {
     Box(
@@ -186,8 +237,15 @@ private fun DeckKey(
 @Composable
 private fun DeckScreenPreview() {
     DeckScreen(
-        state = DeckState(columns = 4, rows = 3, keys = List(12) { null }),
+        state = DeckState(
+            columns = 4,
+            rows = 3,
+            keys = List(12) { null },
+            dials = listOf(DialState("Volume", 0.6, "60%"), DialState("Zoom"), DialState("Light", 0.2, "20%")),
+        ),
         onKey = { _, _ -> },
         onShown = {},
+        onTurn = { _, _ -> },
+        onDialPress = {},
     )
 }
