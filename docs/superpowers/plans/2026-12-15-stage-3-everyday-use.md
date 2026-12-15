@@ -157,7 +157,7 @@
 ## Results
 
 Tried on 2026-12-15 with a Galaxy S23 Ultra (Android 17) and a debug build of LoupixDeck on Windows, in
-portrait and landscape. Everything above that is ticked works.
+portrait and landscape. What was not tried is listed under "Open".
 
 Changed during the work:
 
@@ -174,7 +174,8 @@ Changed during the work:
 
 Open:
 
-- PC standby and Wi-Fi off and on have not been tried yet.
+- PC standby, Wi-Fi off and on, and removing the connected device have not been tried on the phone yet.
+  `ServerTests` and `ReconnectTest` cover the removal.
 - The announcement has not been tried on Linux; only the build was checked.
 - A computer that crashed can be shown as "Available" until Android notices that it is gone.
 - Below Android 13, vibrations do not follow the phone's setting for touch vibration.
