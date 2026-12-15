@@ -5,6 +5,7 @@
     <!-- Runtime permission since Android 17; without it, connections to the host time out. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Pairing also works with a pasted link. -->
     <uses-feature

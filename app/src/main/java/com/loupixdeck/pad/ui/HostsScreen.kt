@@ -30,20 +30,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.loupixdeck.pad.R
+import com.loupixdeck.pad.connection.DiscoveredHost
 import com.loupixdeck.pad.storage.PairedHost
 import com.loupixdeck.pad.ui.theme.LoupixPadTheme
 
-/** The paired hosts. */
+/** The paired hosts, and those in the network that could be paired. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HostsScreen(
     hosts: List<PairedHost>,
+    discovered: List<DiscoveredHost>,
     onConnect: (PairedHost) -> Unit,
     onRemove: (PairedHost) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var removing by remember { mutableStateOf<PairedHost?>(null) }
+    val unpaired = discovered.filter { found -> hosts.none { it.id == found.id } }.distinctBy { it.id }
 
     Scaffold(
         modifier = modifier,
@@ -51,23 +54,43 @@ fun HostsScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    if (hosts.isNotEmpty()) TextButton(onClick = onAdd) { Text(stringResource(R.string.hosts_add)) }
+                    if (hosts.isNotEmpty() || unpaired.isNotEmpty()) TextButton(onClick = onAdd) { Text(stringResource(R.string.hosts_add)) }
                 },
             )
         },
     ) { innerPadding ->
-        if (hosts.isEmpty()) {
+        if (hosts.isEmpty() && unpaired.isEmpty()) {
             NoHosts(onAdd, Modifier.padding(innerPadding))
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = innerPadding) {
                 items(hosts, key = { it.id }) { host ->
                     ListItem(
                         modifier = Modifier.clickable { onConnect(host) },
-                        supportingContent = { Text(host.addresses.first()) },
+                        supportingContent = {
+                            val isThere = discovered.any { it.id == host.id }
+                            Text(if (isThere) stringResource(R.string.hosts_available) else host.addresses.first())
+                        },
                         trailingContent = {
                             TextButton(onClick = { removing = host }) { Text(stringResource(R.string.hosts_remove)) }
                         },
                     ) { Text(host.name) }
+                }
+                if (unpaired.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.hosts_in_network),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 16.dp, top = 24.dp, end = 16.dp, bottom = 8.dp),
+                        )
+                    }
+                    // The prefix keeps the keys apart from the ones above while a host is being paired.
+                    items(unpaired, key = { "found " + it.id }) { host ->
+                        ListItem(
+                            modifier = Modifier.clickable(onClick = onAdd),
+                            supportingContent = { Text(stringResource(R.string.hosts_unpaired)) },
+                        ) { Text(host.name) }
+                    }
                 }
             }
         }
@@ -113,6 +136,7 @@ private fun HostsScreenPreview() {
     LoupixPadTheme {
         HostsScreen(
             hosts = listOf(PairedHost("1", "DESKTOP", listOf("192.168.1.5"), 47815, "", "", "")),
+            discovered = listOf(DiscoveredHost("2", "LAPTOP", listOf("192.168.1.6"), 47815)),
             onConnect = {}, onRemove = {}, onAdd = {},
         )
     }
@@ -121,5 +145,5 @@ private fun HostsScreenPreview() {
 @Preview
 @Composable
 private fun NoHostsPreview() {
-    LoupixPadTheme { HostsScreen(hosts = emptyList(), onConnect = {}, onRemove = {}, onAdd = {}) }
+    LoupixPadTheme { HostsScreen(hosts = emptyList(), discovered = emptyList(), onConnect = {}, onRemove = {}, onAdd = {}) }
 }

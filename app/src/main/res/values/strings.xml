@@ -12,6 +12,9 @@
     <string name="hosts_remove">Remove</string>
     <string name="hosts_remove_title">Remove computer</string>
     <string name="hosts_remove_message">Remove “%1$s” from this app? You have to scan a new QR code to connect again.</string>
+    <string name="hosts_available">Available</string>
+    <string name="hosts_in_network">In your network</string>
+    <string name="hosts_unpaired">Scan the QR code in LoupixDeck to pair</string>
 
     <string name="pair_title">Pair with LoupixDeck</string>
     <string name="pair_instructions">Point the camera at the QR code in LoupixDeck. Or copy the link there and paste it here.</string>
@@ -24,6 +27,7 @@
 
     <string name="connection_connecting">Connecting…</string>
     <string name="connection_retry">Try again</string>
+    <string name="connection_trying_again">Trying again…</string>
     <string name="connection_pair_again">Pair again</string>
 
     <string name="problem_permission">LoupixPad needs permission to reach devices in your local network. Without it, it cannot connect to LoupixDeck.</string>
@@ -40,4 +44,5 @@
     <string name="problem_lost">The connection was lost.</string>
 
     <string name="deck_key">Key %1$d</string>
+    <string name="deck_reconnecting">Connection lost. Reconnecting…</string>
 </resources>

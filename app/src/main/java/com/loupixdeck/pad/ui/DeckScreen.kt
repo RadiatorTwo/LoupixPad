@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,13 +50,17 @@ private val KeyBorderColor = Color(0xFF3A3A3A)
 private const val PRESSED_SCALE = 0.92f
 private const val PRESSED_ALPHA = 0.7f
 
-/** The keys, as large as the screen allows. [onShown] gets the batch that is on the screen now. */
+/**
+ * The keys, as large as the screen allows. [onShown] gets the batch that is on the screen now. With a
+ * [statusText], the keys are dimmed and cannot be pressed.
+ */
 @Composable
 fun DeckScreen(
     state: DeckState<ImageBitmap>,
     onKey: (index: Int, down: Boolean) -> Unit,
     onShown: (batch: Long) -> Unit,
     modifier: Modifier = Modifier,
+    statusText: String? = null,
 ) {
     LaunchedEffect(state.batch) {
         // The frame with the new keys is drawn right after this starts, so the next one comes after it.
@@ -65,7 +72,8 @@ fun DeckScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .keepScreenOn()
+            // Without a connection the phone may go to sleep, as the host can be gone for the night.
+            .then(if (statusText == null) Modifier.keepScreenOn() else Modifier)
             .safeDrawingPadding(),
         contentAlignment = Alignment.Center,
     ) {
@@ -85,6 +93,34 @@ fun DeckScreen(
                 }
             }
         }
+        if (state.brightness == 0.0) {
+            // The deck is switched off. This takes no touches, because some keys may still work.
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        }
+        if (statusText != null) StatusOverlay(statusText)
+    }
+}
+
+/** Covers the keys, so that they get no touches. */
+@Composable
+private fun StatusOverlay(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .padding(16.dp)
+                .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
 }
 

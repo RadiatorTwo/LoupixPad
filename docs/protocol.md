@@ -1,8 +1,8 @@
 # Remote deck protocol
 
-Version 1.1. This document specifies how a remote deck (the client, for example LoupixPad) talks to
-LoupixDeck (the host). It covers pairing, greeting, the connection check and keys. Messages for dials
-and the rest are added with the stages that need them; see the
+Version 1.2. This document specifies how a remote deck (the client, for example LoupixPad) talks to
+LoupixDeck (the host). It covers discovery, pairing, greeting, the connection check, keys, brightness
+and vibration. Messages for dials and the rest are added with the stages that need them; see the
 [design](superpowers/specs/2026-12-15-remote-deck-design.md).
 
 ## Transport
@@ -26,6 +26,21 @@ strings. No capabilities are defined so far.
   client does.
 - Unknown message types, fields and capabilities are ignored. A minor version can therefore add to the
   protocol, but never change the meaning of something that exists.
+
+## Discovery
+
+While its server runs, the host announces itself by mDNS (DNS-SD):
+
+| Part | Value |
+| --- | --- |
+| Service | `_loupixdeck._tcp` |
+| Instance name | The host name |
+| TXT `v` | Major protocol version |
+| TXT `h` | Host id |
+
+A client that is paired with the host uses it to find the host again after its address or port changed.
+The announcement is only a hint and proves nothing: anyone in the network can send one. What counts is
+the fingerprint from the pairing link.
 
 ## Pairing link
 
@@ -54,7 +69,7 @@ The client sends the first message within 5 seconds, either `pair` or `hello`.
 ```json
 {
   "type": "pair",
-  "protocol": { "major": 1, "minor": 1 },
+  "protocol": { "major": 1, "minor": 2 },
   "capabilities": [],
   "imageCache": 128,
   "code": "q3J0...",
@@ -65,7 +80,7 @@ The client sends the first message within 5 seconds, either `pair` or `hello`.
 ```json
 {
   "type": "hello",
-  "protocol": { "major": 1, "minor": 1 },
+  "protocol": { "major": 1, "minor": 2 },
   "capabilities": [],
   "imageCache": 128,
   "id": "4f1c9a0be2d37756",
@@ -79,7 +94,7 @@ The host answers with `welcome`:
 ```json
 {
   "type": "welcome",
-  "protocol": { "major": 1, "minor": 1 },
+  "protocol": { "major": 1, "minor": 2 },
   "capabilities": [],
   "host": { "id": "c0a8...", "name": "DESKTOP", "version": "1.40.0" },
   "device": { "id": "4f1c9a0be2d37756", "token": "pV9x..." }
@@ -98,7 +113,7 @@ The host can send `rejected` as an answer to the greeting or at any later time. 
 connection with code 1008.
 
 ```json
-{ "type": "rejected", "protocol": { "major": 1, "minor": 1 }, "reason": "token-invalid" }
+{ "type": "rejected", "protocol": { "major": 1, "minor": 2 }, "reason": "token-invalid" }
 ```
 
 | Reason | Meaning |
@@ -189,10 +204,33 @@ The client sends it when a finger touches a key and, with `down` set to `false`,
 Several keys can be held at a time. The host ignores an unknown index, a second `down` for a held key and
 an `up` for one that is not held. When the connection ends, the host releases all held keys.
 
+### Brightness
+
+```json
+{ "type": "brightness", "level": 0.8 }
+```
+
+The host sends it after `layout` and whenever the brightness changes. `level` is from 0 to 1 and applies
+to the display while the client shows the deck. At 0 the deck is switched off: the client shows a black
+screen, but still reports presses and answers batches. Without this message, the client keeps its own
+brightness.
+
+### Vibration
+
+```json
+{ "type": "vibrate", "steps": [{ "ms": 20, "strength": 1.0 }, { "ms": 80, "strength": 0 }] }
+```
+
+The client plays the steps one after the other. `strength` is from 0 to 1, and 0 is a pause. A new
+message replaces a vibration that still runs, and an empty list stops it. A message has at most 32 steps
+and 15 seconds in total; the client ignores one with more. A vibration ends with the connection. A
+client without a motor ignores the message, and one that cannot vary the strength treats every value
+above 0 the same.
+
 ### Short interruptions
 
 When the connection drops, the device stays active in LoupixDeck for 10 seconds. A client that returns
-gets `layout` and the images of all keys again in either case.
+gets `layout`, the brightness and the images of all keys again in either case.
 
 ## Limits
 

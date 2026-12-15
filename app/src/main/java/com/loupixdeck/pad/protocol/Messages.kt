@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 // The wire format is specified in docs/protocol.md.
 
 const val PROTOCOL_MAJOR = 1
-const val PROTOCOL_MINOR = 1
+const val PROTOCOL_MINOR = 2
 
 object MessageType {
     const val PAIR = "pair"
@@ -23,6 +23,8 @@ object MessageType {
     const val FORGET = "forget"
     const val SHOWN = "shown"
     const val KEY = "key"
+    const val BRIGHTNESS = "brightness"
+    const val VIBRATE = "vibrate"
 }
 
 @Serializable
@@ -40,6 +42,10 @@ data class DeviceCredentials(val id: String, val token: String? = null)
 /** The image a key shows. */
 @Serializable
 data class KeyImage(val index: Int, val image: String)
+
+/** A part of a vibration; [strength] is from 0 to 1, and 0 is a pause. */
+@Serializable
+data class VibrationStep(val ms: Int, val strength: Double)
 
 /** Every control message; the fields a type does not use are null and not written. */
 @Serializable
@@ -62,6 +68,8 @@ data class Message(
     val images: List<String>? = null,
     val index: Int? = null,
     val down: Boolean? = null,
+    val level: Double? = null,
+    val steps: List<VibrationStep>? = null,
 ) {
     fun encode(): String = json.encodeToString(serializer(), this)
 

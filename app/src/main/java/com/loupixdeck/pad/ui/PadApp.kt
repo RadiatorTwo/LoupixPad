@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,8 +16,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.loupixdeck.pad.R
+import com.loupixdeck.pad.connection.mayUseLocalNetwork
 
 /** Shows the screen the view model is on. */
 @Composable
@@ -33,6 +35,8 @@ fun PadApp(viewModel: PadViewModel) {
     when (val current = screen) {
         Screen.Hosts -> HostsScreen(
             hosts = hosts,
+            // Collected only here, because the app searches as long as somebody collects.
+            discovered = viewModel.discovered.collectAsStateWithLifecycle().value,
             onConnect = { host ->
                 withLocalNetwork({ viewModel.permissionDenied(host.id, host.name) }) { viewModel.connect(host) }
             },
@@ -48,9 +52,24 @@ fun PadApp(viewModel: PadViewModel) {
         is Screen.Connection -> {
             val deck = (current.status as? ConnectionStatus.Connected)?.deck
             val deckState = deck?.state?.collectAsStateWithLifecycle()?.value
-            if (deckState != null) {
+            val picture = current.status.picture()
+            (deckState ?: picture)?.let { DeckWindowEffect(it.brightness ?: picture?.brightness) }
+            if (deckState != null && (deckState.batch > 0 || picture == null)) {
                 // A new connection starts over, also with its batch numbers.
                 key(deck) { DeckScreen(state = deckState, onKey = deck::press, onShown = deck::shown) }
+            } else if (picture != null) {
+                DeckScreen(
+                    state = picture,
+                    onKey = { _, _ -> },
+                    onShown = {},
+                    statusText = stringResource(
+                        if (current.status is ConnectionStatus.Connecting && current.status.problem != null) {
+                            R.string.deck_reconnecting
+                        } else {
+                            R.string.connection_connecting
+                        },
+                    ),
+                )
             } else {
                 ConnectionScreen(
                     hostName = current.hostName,
@@ -84,7 +103,7 @@ private fun rememberLocalNetworkGate(): (onDenied: () -> Unit, action: () -> Uni
         if (granted) action() else onDenied()
     }
     return { onDenied, action ->
-        if (Build.VERSION.SDK_INT < 37 || context.isGranted(Manifest.permission.ACCESS_LOCAL_NETWORK)) {
+        if (context.mayUseLocalNetwork()) {
             action()
         } else if (waiting == null) {
             waiting = onDenied to action
