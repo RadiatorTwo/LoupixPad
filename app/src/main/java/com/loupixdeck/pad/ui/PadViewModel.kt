@@ -120,7 +120,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
             setStatus(ConnectionStatus.Failed(Problem.Storage))
         } else {
             val greeting = Message.hello(host.deviceId, token, clientInfo())
-            open(connector.connect(host.endpoint, greeting)) { host.copy(name = it.welcome.host?.name ?: host.name) }
+            open(connector.connect(host.endpoint(null), greeting)) { host.copy(name = it.welcome.host?.name ?: host.name) }
         }
     }
 

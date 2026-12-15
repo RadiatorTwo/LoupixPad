@@ -113,7 +113,7 @@
 - [ ] Tests:
   - Temporary are exactly `UNREACHABLE`, `LOST`, `HOST_ERROR` and `RATE_LIMITED`.
   - Pauses are 0.5, 1, 2, 4, 8, 10, 10 seconds. A connection of 10 seconds or more starts them over, a shorter one does not.
-  - `endpoint(found)` lists the announced addresses first, then the known ones without duplicates, and takes the announced port. The fingerprint is always the stored one. Without `found` it is the stored endpoint.
+  - `endpoint(found)` lists the known addresses that are announced, then the other announced ones, then the other known ones, without duplicates, and takes the announced port. The fingerprint is always the stored one. Without `found` it is the stored endpoint.
   - `connectedTo` puts the address that worked first, stores the port and keeps at most 6 addresses.
   - A `hosts.json` from stage 2 (fixed text in the test, without `lastUsed`) loads with all values. Parse through the serializer, because `AtomicFile` needs a device.
 - [ ] Implement. `HostDiscovery` is a `callbackFlow` around `NsdManager`: it emits an empty list first, resolves one service at a time (older systems refuse two), keeps only IPv4 addresses, ignores entries without `h` or with another `v`, removes lost ones, and stops the discovery when nothing collects it. Without the permission, or when the system refuses, it stays at the empty list.
