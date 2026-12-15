@@ -15,6 +15,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 
 /** Why there is no connection. */
 enum class Failure {
@@ -71,7 +72,7 @@ class HostConnector(
                         if (first.error.isWrongFingerprint()) failure = Failure.WRONG_CERTIFICATE
                         continue
                     }
-                    is SocketEvent.Received -> continue
+                    is SocketEvent.Received, is SocketEvent.ReceivedBinary -> continue
                 }
                 socket.send(greeting)
                 val answer = withTimeoutOrNull(silenceTimeout) { socket.events.receive() }
@@ -95,25 +96,36 @@ class HostConnector(
 
 /** A connection whose greeting is complete. */
 class HostSession internal constructor(private val socket: Socket, private val silenceTimeout: Duration) {
-    /** Answers the host until the connection ends and returns why it did. Cancelling closes it. */
-    suspend fun run(): Failure {
+    /**
+     * Handles what the host sends until the connection ends and returns why it did. Cancelling closes
+     * it. Messages about the connection itself do not get to [onMessage].
+     */
+    suspend fun run(onMessage: (Message) -> Unit, onBinary: (ByteArray) -> Unit): Failure {
         try {
             while (true) {
                 val event = withTimeoutOrNull(silenceTimeout) { socket.events.receive() } ?: return Failure.LOST
                 val message = when (event) {
                     is SocketEvent.Received -> event.message ?: continue
+                    is SocketEvent.ReceivedBinary -> {
+                        onBinary(event.data.toByteArray())
+                        continue
+                    }
                     is SocketEvent.Ended -> return Failure.LOST
                     is SocketEvent.Opened -> continue
                 }
                 when (message.type) {
                     MessageType.PING -> socket.send(Message(MessageType.PONG, n = message.n))
                     MessageType.REJECTED -> return failureOf(message)
+                    else -> onMessage(message)
                 }
             }
         } finally {
             socket.close()
         }
     }
+
+    /** Queues a message. It is lost when the connection has ended. */
+    fun send(message: Message) = socket.send(message)
 
     fun close() = socket.close()
 }
@@ -136,6 +148,8 @@ internal sealed interface SocketEvent {
 
     /** [message] is null when the host sent something that is not a message. */
     data class Received(val message: Message?) : SocketEvent
+
+    data class ReceivedBinary(val data: ByteString) : SocketEvent
 
     data class Ended(val error: Throwable?) : SocketEvent
 }
@@ -161,6 +175,10 @@ internal class Socket(client: OkHttpClient, url: String) : WebSocketListener() {
 
     override fun onMessage(webSocket: WebSocket, text: String) {
         channel.trySend(SocketEvent.Received(Message.decode(text)))
+    }
+
+    override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+        channel.trySend(SocketEvent.ReceivedBinary(bytes))
     }
 
     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

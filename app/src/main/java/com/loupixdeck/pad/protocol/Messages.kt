@@ -1,5 +1,6 @@
 package com.loupixdeck.pad.protocol
 
+import com.loupixdeck.pad.deck.IMAGE_CACHE_SIZE
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -8,7 +9,7 @@ import kotlinx.serialization.json.Json
 // The wire format is specified in docs/protocol.md.
 
 const val PROTOCOL_MAJOR = 1
-const val PROTOCOL_MINOR = 0
+const val PROTOCOL_MINOR = 1
 
 object MessageType {
     const val PAIR = "pair"
@@ -17,6 +18,11 @@ object MessageType {
     const val REJECTED = "rejected"
     const val PING = "ping"
     const val PONG = "pong"
+    const val LAYOUT = "layout"
+    const val KEYS = "keys"
+    const val FORGET = "forget"
+    const val SHOWN = "shown"
+    const val KEY = "key"
 }
 
 @Serializable
@@ -31,12 +37,17 @@ data class HostInfo(val id: String, val name: String, val version: String? = nul
 @Serializable
 data class DeviceCredentials(val id: String, val token: String? = null)
 
+/** The image a key shows. */
+@Serializable
+data class KeyImage(val index: Int, val image: String)
+
 /** Every control message; the fields a type does not use are null and not written. */
 @Serializable
 data class Message(
     val type: String,
     val protocol: ProtocolVersion? = null,
     val capabilities: List<String>? = null,
+    val imageCache: Int? = null,
     val code: String? = null,
     val id: String? = null,
     val token: String? = null,
@@ -45,6 +56,12 @@ data class Message(
     val device: DeviceCredentials? = null,
     val reason: String? = null,
     val n: Long? = null,
+    val columns: Int? = null,
+    val rows: Int? = null,
+    val keys: List<KeyImage>? = null,
+    val images: List<String>? = null,
+    val index: Int? = null,
+    val down: Boolean? = null,
 ) {
     fun encode(): String = json.encodeToString(serializer(), this)
 
@@ -71,6 +88,7 @@ data class Message(
             type = type,
             protocol = ProtocolVersion(PROTOCOL_MAJOR, PROTOCOL_MINOR),
             capabilities = emptyList(),
+            imageCache = IMAGE_CACHE_SIZE,
             client = client,
         )
     }

@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,17 +45,28 @@ fun PadApp(viewModel: PadViewModel) {
             },
             onBack = viewModel::showHosts,
         )
-        is Screen.Connection -> ConnectionScreen(
-            hostName = current.hostName,
-            status = current.status,
-            canRetry = hosts.any { it.id == current.hostId },
-            onRetry = {
-                withLocalNetwork({ viewModel.permissionDenied(current.hostId, current.hostName) }) { viewModel.retry() }
-            },
-            onPair = viewModel::showPairing,
-            onOpenSettings = { openAppSettings(context) },
-            onBack = viewModel::showHosts,
-        )
+        is Screen.Connection -> {
+            val deck = (current.status as? ConnectionStatus.Connected)?.deck
+            val deckState = deck?.state?.collectAsStateWithLifecycle()?.value
+            if (deckState != null) {
+                // A new connection starts over, also with its batch numbers.
+                key(deck) { DeckScreen(state = deckState, onKey = deck::press, onShown = deck::shown) }
+            } else {
+                ConnectionScreen(
+                    hostName = current.hostName,
+                    status = current.status,
+                    canRetry = hosts.any { it.id == current.hostId },
+                    onRetry = {
+                        withLocalNetwork({ viewModel.permissionDenied(current.hostId, current.hostName) }) {
+                            viewModel.retry()
+                        }
+                    },
+                    onPair = viewModel::showPairing,
+                    onOpenSettings = { openAppSettings(context) },
+                    onBack = viewModel::showHosts,
+                )
+            }
+        }
     }
 }
 

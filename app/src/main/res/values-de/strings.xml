@@ -22,8 +22,6 @@
     <string name="pair_camera_unavailable">Die Kamera ist nicht verfügbar. Stattdessen den Kopplungslink einfügen.</string>
 
     <string name="connection_connecting">Verbindung wird hergestellt …</string>
-    <string name="connection_connected">Verbunden</string>
-    <string name="connection_no_deck">Diese Version von LoupixPad kann noch keine Tasten anzeigen.</string>
     <string name="connection_retry">Erneut versuchen</string>
     <string name="connection_pair_again">Neu koppeln</string>
 
@@ -39,4 +37,6 @@
     <string name="problem_replaced">Dieses Gerät hat sich ein zweites Mal verbunden, daher wurde diese Verbindung geschlossen.</string>
     <string name="problem_host">LoupixDeck hat einen Fehler gemeldet. Erneut versuchen.</string>
     <string name="problem_lost">Die Verbindung wurde unterbrochen.</string>
+
+    <string name="deck_key">Taste %1$d</string>
 </resources>
