@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# Local instructions for Claude Code, untracked as in the LoupixDeck repository
+CLAUDE.md

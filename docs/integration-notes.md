@@ -1,0 +1,76 @@
+# Integration notes
+
+First review of LoupixDeck's device management, done at commit `6ff8c6bb` as input for planning. This
+is a description of the existing code and a list of open questions, not a design. Paths are relative
+to the `LoupixDeck/` project folder in the LoupixDeck repository.
+
+## Decided
+
+- LoupixPad is its own repository. The desktop side of the API lives in LoupixDeck.
+- LoupixPad gets its own device class in LoupixDeck instead of emulating an existing model at the
+  transport.
+
+## How LoupixDeck manages devices today
+
+| Concern | Where | What it does |
+| --- | --- | --- |
+| Model catalog | `Registry/DeviceRegistry.cs` | Static list of supported models, keyed by USB VID/PID, each with a device class and a fixed `DeviceGeometry` |
+| Geometry | `Registry/DeviceGeometry.cs` | Key size, columns, rows, panel size, strips, and flags for vibration and LED buttons |
+| Identity | `Registry/ResolvedDevice.cs` | Model plus serial; `ScopeKey` (`slug_serial`) identifies one unit |
+| Detection | `Utils/ActiveDeviceResolver.cs` | `ResolveAll()` scans USB and adds the virtual device, if one was requested |
+| Attach and detach | `Services/HotPlug/HotPlugManager.cs` | Compares the scan with the running hosts, raises `DeviceAttached` and `DeviceDetached` |
+| Running devices | `Services/DeviceHostRegistry.cs` | One `DeviceHost` (identity, child DI container, controller) per device; several run in parallel |
+| Transport | `LoupedeckDevice/Serial/ISerialConnection.cs` | Byte-level link the device classes talk to |
+
+## Existing virtual device
+
+`--virtual-device <slug>` starts a supported model without hardware. It is the closest existing
+relative of LoupixPad:
+
+- `VirtualSerialConnection` implements `ISerialConnection`. It acknowledges every command, and its
+  `Inject` method feeds input frames in as if the hardware had sent them.
+- `VirtualDeviceState` decodes the RGB565 framebuffer writes and reports frame, LED, brightness and
+  vibration changes through events.
+- Everything above the transport runs unchanged: controller, pages, plugins and rendering.
+
+## Drawing and input in the device class
+
+`LoupedeckDevice/Device/LoupedeckDevice.cs` is the base class of all models. The controller mostly
+draws through virtual methods that address keys by index: `DrawTouchButton`, `DrawTouchSlot`,
+`DrawTouchSlotsAtomic`, `DrawTouchGridRegion` and `DrawCenterGridRegion`. A device class can override
+them and get each key as a bitmap before it is converted to RGB565.
+
+Other output methods are not virtual yet: `DrawScreen` (full-display animations), `SetBrightness`,
+`Vibrate` and `ClearDisplays`. Key indexes count row by row, so changing the number of columns moves
+existing buttons to other positions unless the stored pages are converted.
+
+## What does not fit yet
+
+- **Grid size.** Columns and rows are fixed per model in the static registry. LoupixPad needs them to
+  be adjustable per device.
+- **One virtual device per process.** `Utils/VirtualDevice.cs` has the constant serial `VIRTUAL` and
+  takes a single model from the command line. Several phones need an identity each.
+- **Attach and detach.** Detection is a USB scan, and the hot-plug manager never detaches a virtual
+  device. Network devices come and go without any USB event.
+- **Frame granularity.** `VirtualDeviceState.FrameChanged` only names the display, not the changed
+  area. Sending the whole panel for each changed key would waste bandwidth.
+- **Image quality.** The device path renders at 90 px per key in RGB565 for the Loupedeck family.
+  Phone screens have a much higher resolution.
+- **Network server.** LoupixDeck has no WebSocket server and no mDNS code. The WebSocket framing in
+  `SerialConnection` is the serial protocol of the hardware.
+
+## Open questions for planning
+
+1. Does the new class derive from `LoupedeckDevice`, or is a common base without serial code split off
+   first?
+2. Who owns the grid size, the app or LoupixDeck, and what happens to a page when the grid shrinks?
+3. Does LoupixDeck send finished key images only, or text and animations as separate data?
+4. Which image format and key resolution are used, and how are unchanged images avoided?
+5. How does pairing work (code, QR code), and is the connection encrypted? Android blocks unencrypted
+   traffic by default at the app's target SDK.
+   SDK 37 also has the permission `ACCESS_LOCAL_NETWORK`; check what it requires for mDNS and
+   WebSocket connections.
+6. Which serial identifies a phone, so that its config file stays the same across reinstalls?
+7. What happens to a device host in LoupixDeck while its phone is disconnected?
+8. How do app and desktop agree on a protocol version, and where is the protocol specified?
+9. Do the dials, side strips and LED buttons of the real devices have a counterpart in the app?
