@@ -1,15 +1,15 @@
 # Remote deck protocol
 
-Version 1.0. This document specifies how a remote deck (the client, for example LoupixPad) talks to
-LoupixDeck (the host). It covers pairing, greeting and the connection check. Messages for keys, dials
-and images are added with the stages that need them; see the
+Version 1.1. This document specifies how a remote deck (the client, for example LoupixPad) talks to
+LoupixDeck (the host). It covers pairing, greeting, the connection check and keys. Messages for dials
+and the rest are added with the stages that need them; see the
 [design](superpowers/specs/2026-12-15-remote-deck-design.md).
 
 ## Transport
 
 - WebSocket over TLS 1.2 or newer: `wss://<address>:<port>/deck`. The default port is 47815.
 - Control messages are UTF-8 JSON objects in text messages. Every message has a string field `type`.
-- Binary messages are reserved for images. A client never sends binary messages.
+- Binary messages carry images. A client never sends binary messages.
 - The host's certificate is self-signed. The client accepts exactly one public key, the one whose
   fingerprint was in the pairing link, and ignores name, issuer and validity.
 
@@ -19,7 +19,7 @@ base64url without padding (43 characters).
 ## Versions
 
 The first message of each side has `protocol` with `major` and `minor`, and `capabilities`, a list of
-strings. Version 1.0 defines no capabilities.
+strings. No capabilities are defined so far.
 
 - Different major versions cannot talk to each other. The host answers with `rejected` and the reason
   `protocol-version`. If the host's major version is lower, LoupixDeck needs an update, otherwise the
@@ -54,8 +54,9 @@ The client sends the first message within 5 seconds, either `pair` or `hello`.
 ```json
 {
   "type": "pair",
-  "protocol": { "major": 1, "minor": 0 },
+  "protocol": { "major": 1, "minor": 1 },
   "capabilities": [],
+  "imageCache": 128,
   "code": "q3J0...",
   "client": { "name": "Galaxy S23 Ultra", "kind": "android", "version": "0.1.0" }
 }
@@ -64,8 +65,9 @@ The client sends the first message within 5 seconds, either `pair` or `hello`.
 ```json
 {
   "type": "hello",
-  "protocol": { "major": 1, "minor": 0 },
+  "protocol": { "major": 1, "minor": 1 },
   "capabilities": [],
+  "imageCache": 128,
   "id": "4f1c9a0be2d37756",
   "token": "pV9x...",
   "client": { "name": "Galaxy S23 Ultra", "kind": "android", "version": "0.1.0" }
@@ -77,7 +79,7 @@ The host answers with `welcome`:
 ```json
 {
   "type": "welcome",
-  "protocol": { "major": 1, "minor": 0 },
+  "protocol": { "major": 1, "minor": 1 },
   "capabilities": [],
   "host": { "id": "c0a8...", "name": "DESKTOP", "version": "1.40.0" },
   "device": { "id": "4f1c9a0be2d37756", "token": "pV9x..." }
@@ -96,7 +98,7 @@ The host can send `rejected` as an answer to the greeting or at any later time. 
 connection with code 1008.
 
 ```json
-{ "type": "rejected", "protocol": { "major": 1, "minor": 0 }, "reason": "token-invalid" }
+{ "type": "rejected", "protocol": { "major": 1, "minor": 1 }, "reason": "token-invalid" }
 ```
 
 | Reason | Meaning |
@@ -122,6 +124,75 @@ A client treats an unknown reason like `internal`. It does not reconnect automat
 The receiver answers with `pong` and the same `n`. The host sends a `ping` every 5 seconds; the client
 may send its own. Each side drops the connection when nothing has arrived for 15 seconds. These are
 ordinary messages rather than WebSocket pings, because web pages cannot send or see those.
+
+## Keys
+
+All of this starts after the greeting. Keys are counted from 0, row by row from the top left.
+
+### Layout
+
+```json
+{ "type": "layout", "columns": 4, "rows": 3, "dials": 0, "keySize": 180 }
+```
+
+The host sends it once after the greeting, before anything else in this section. `keySize` is the edge
+length of the key images in pixels; the client scales them to its screen. Keys are empty until they get
+their first image.
+
+### Images
+
+A binary message:
+
+| Bytes | Content |
+| --- | --- |
+| 0 | Kind of the message: 1 is an image. The client ignores other kinds |
+| 1 to 8 | Image id |
+| from 9 | The image as WebP, possibly with transparency |
+
+JSON messages write the id as 16 lowercase hex digits in the same byte order. Equal ids mean equal
+images. An image is not shown when it arrives; it only becomes known.
+
+The client keeps every image until the host tells it to forget it or the connection ends:
+
+```json
+{ "type": "forget", "images": ["91b2c3d4e5f60718"] }
+```
+
+`imageCache` in `pair` or `hello` states how many images the client can keep. A missing value or one
+below 64 counts as 64. The host stays within it, except for the few images of the latest batch until
+the `forget` that follows it.
+
+### Showing images
+
+```json
+{ "type": "keys", "n": 5, "keys": [{ "index": 0, "image": "91b2c3d4e5f60718" }] }
+```
+
+The client shows all listed keys in one step; the others stay as they are. Once they are on the screen,
+it answers:
+
+```json
+{ "type": "shown", "n": 5 }
+```
+
+`n` starts at 1 for every connection and grows by 1. The host has at most two batches on the way that
+were not answered. Meanwhile it keeps only the newest image of each key, so a slow network lowers the
+frame rate and adds no delay. A client therefore has to answer every batch, also one it could not show.
+
+### Presses
+
+```json
+{ "type": "key", "index": 3, "down": true }
+```
+
+The client sends it when a finger touches a key and, with `down` set to `false`, when it lets go.
+Several keys can be held at a time. The host ignores an unknown index, a second `down` for a held key and
+an `up` for one that is not held. When the connection ends, the host releases all held keys.
+
+### Short interruptions
+
+When the connection drops, the device stays active in LoupixDeck for 10 seconds. A client that returns
+gets `layout` and the images of all keys again in either case.
 
 ## Limits
 
