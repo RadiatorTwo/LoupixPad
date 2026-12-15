@@ -9,7 +9,11 @@ class ReconnectTest {
     @Test
     fun onlyTemporaryFailuresAreTriedAgain() {
         assertEquals(
-            setOf(Failure.UNREACHABLE, Failure.LOST, Failure.HOST_ERROR, Failure.RATE_LIMITED),
+            setOf(
+                Failure.UNREACHABLE, Failure.LOST, Failure.HOST_ERROR, Failure.RATE_LIMITED,
+                // Another computer can have the address while the host is away.
+                Failure.WRONG_CERTIFICATE,
+            ),
             Failure.entries.filter { it.isTemporary() }.toSet(),
         )
     }

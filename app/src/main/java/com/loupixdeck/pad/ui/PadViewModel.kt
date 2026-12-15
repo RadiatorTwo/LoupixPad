@@ -152,7 +152,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
                         deviceId = device.id,
                         // The host cannot send the token again, so it is stored before anything else happens.
                         encryptedToken = cipher.encrypt(token),
-                    ).connectedTo(result.address, endpoint, System.currentTimeMillis())
+                    ).connectedTo(result.address, link.port, System.currentTimeMillis())
                 }
                 pairing = false
                 if (!stored) return@start
@@ -247,7 +247,9 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
             last.failure?.let { failure ->
                 if (!failure.isTemporary()) return fail(failure)
                 pauses.connectionEnded(last.lasted)
-                setStatus(ConnectionStatus.Connecting(Problem.Connection(failure), last.picture))
+                // Over the old picture there is no room to offer pairing again.
+                val picture = last.picture.takeIf { failure != Failure.WRONG_CERTIFICATE }
+                setStatus(ConnectionStatus.Connecting(Problem.Connection(failure), picture))
                 waitForHost(hostId, tried, pauses.next())
             }
 
@@ -255,13 +257,13 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
             val token = withContext(Dispatchers.IO) { cipher.decrypt(host.encryptedToken) }
                 ?: return setStatus(ConnectionStatus.Failed(Problem.Storage))
             tried = announcementOf(hostId)
-            val endpoint = host.endpoint(tried)
-            last = when (val result = connector.connect(endpoint, Message.hello(host.deviceId, token, clientInfo()))) {
+            val (result, port) = connectToAny(host.endpoints(tried), Message.hello(host.deviceId, token, clientInfo()))
+            last = when (result) {
                 is ConnectResult.Failed -> SessionEnd(result.failure, Duration.ZERO, last.picture)
                 is ConnectResult.Connected -> {
                     val stored = store(result) {
                         host.copy(name = result.welcome.host?.name ?: host.name)
-                            .connectedTo(result.address, endpoint, System.currentTimeMillis())
+                            .connectedTo(result.address, port, System.currentTimeMillis())
                     }
                     if (!stored) return
                     run(result.session, last.picture)
@@ -270,16 +272,25 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Waits for the next attempt, but not longer than until the host announces itself anew. */
-    private suspend fun waitForHost(hostId: String, tried: DiscoveredHost?, pause: Duration) {
-        var known = tried
-        withTimeoutOrNull(pause) {
-            discovered.first {
-                val now = announcementOf(hostId)
-                val isNew = now != null && now != known
-                known = now
-                isNew
+    /** Tries the endpoints one after the other until a host with the right key answers; also returns its port. */
+    private suspend fun connectToAny(endpoints: List<Endpoint>, greeting: Message): Pair<ConnectResult, Int> {
+        var failed = ConnectResult.Failed(Failure.UNREACHABLE)
+        for (endpoint in endpoints) {
+            val result = connector.connect(endpoint, greeting)
+            if (result !is ConnectResult.Failed) return result to endpoint.port
+            when (result.failure) {
+                Failure.UNREACHABLE -> Unit
+                Failure.WRONG_CERTIFICATE -> failed = result
+                else -> return result to endpoint.port
             }
+        }
+        return failed to endpoints.last().port
+    }
+
+    /** Waits for the next attempt, but not longer than until the host announces something not [tried] yet. */
+    private suspend fun waitForHost(hostId: String, tried: DiscoveredHost?, pause: Duration) {
+        withTimeoutOrNull(pause) {
+            discovered.first { announcementOf(hostId).let { it != null && it != tried } }
         }
     }
 

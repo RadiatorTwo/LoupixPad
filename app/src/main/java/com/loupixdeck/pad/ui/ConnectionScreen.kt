@@ -77,6 +77,9 @@ fun ConnectionScreen(
                     Text(
                         stringResource(if (problem == null) R.string.connection_connecting else R.string.connection_trying_again),
                     )
+                    if (problem?.needsPairing() == true) {
+                        Button(onClick = onPair) { Text(stringResource(R.string.connection_pair_again)) }
+                    }
                 }
                 is ConnectionStatus.Failed -> {
                     Text(

@@ -20,19 +20,32 @@ class HostStoreTest {
     }
 
     @Test
-    fun announcedAddressesComeBeforeOldOnes() {
-        assertEquals(Endpoint(host.addresses, 47815, "key"), host.endpoint(null))
+    fun announcementNeverReplacesWhatIsKnown() {
+        val known = Endpoint(host.addresses, 47815, "key")
+        assertEquals(listOf(known), host.endpoints(null))
+        // Another port, which may be forged: the stored one is still tried.
         assertEquals(
-            Endpoint(listOf("10.0.0.2", "10.0.0.9", "10.0.0.1", "10.0.0.3"), 50000, "key"),
-            host.endpoint(found("10.0.0.9", "10.0.0.2")),
+            listOf(Endpoint(listOf("10.0.0.2", "10.0.0.9"), 50000, "key"), known),
+            host.endpoints(found("10.0.0.9", "10.0.0.2")),
         )
+        // The same port: no address twice.
+        assertEquals(
+            listOf(Endpoint(listOf("10.0.0.2", "10.0.0.9"), 47815, "key"), Endpoint(listOf("10.0.0.1", "10.0.0.3"), 47815, "key")),
+            host.endpoints(found("10.0.0.9", "10.0.0.2").copy(port = 47815)),
+        )
+        assertEquals(
+            listOf(known),
+            host.endpoints(DiscoveredHost("h", "PC", host.addresses, 47815)),
+        )
+        val many = found(*Array(50) { "10.1.0.$it" })
+        assertEquals(6, host.endpoints(many).first().addresses.size)
     }
 
     @Test
     fun connectionIsRemembered() {
-        val endpoint = host.endpoint(found("10.0.0.9", "10.0.0.8", "10.0.0.7", "10.0.0.6"))
-        val connected = host.connectedTo("10.0.0.8", endpoint, now = 42)
-        assertEquals(listOf("10.0.0.8", "10.0.0.9", "10.0.0.7", "10.0.0.6", "10.0.0.1", "10.0.0.2"), connected.addresses)
+        val connected = host.connectedTo("10.0.0.8", 50000, now = 42)
+        assertEquals(listOf("10.0.0.8", "10.0.0.1", "10.0.0.2", "10.0.0.3"), connected.addresses)
+        assertEquals(host.addresses, host.connectedTo("10.0.0.1", 47815, now = 42).addresses)
         assertEquals(50000, connected.port)
         assertEquals(42, connected.lastUsed)
         assertEquals("key", connected.fingerprint)

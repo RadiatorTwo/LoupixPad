@@ -34,25 +34,25 @@ data class PairedHost(
     val lastUsed: Long = 0,
 ) {
     /**
-     * Where to look for the host. The addresses in its announcement [found] come first, because the known
-     * ones may be outdated; among them those that worked before, because it also announces addresses
-     * of networks this device is not in. The fingerprint is never taken from an announcement.
+     * Where to look for the host, in this order. The addresses in its announcement [found] come first,
+     * because the known ones may be outdated; among them those that worked before, because it also
+     * announces addresses of networks this device is not in. Anyone can forge an announcement, so it
+     * never keeps the known addresses and port from being tried, and never changes the fingerprint.
      */
-    fun endpoint(found: DiscoveredHost?): Endpoint {
+    fun endpoints(found: DiscoveredHost?): List<Endpoint> {
         val announced = found?.addresses.orEmpty()
-        val (current, old) = addresses.partition { it in announced }
-        return Endpoint((current + announced + old).distinct(), found?.port ?: port, fingerprint)
+        val first = (addresses.filter { it in announced } + announced).distinct().take(MAX_ADDRESSES)
+        val rest = if (found?.port == port) addresses - first.toSet() else addresses
+        return listOf(Endpoint(first, found?.port ?: port, fingerprint), Endpoint(rest, port, fingerprint))
+            .filter { it.addresses.isNotEmpty() }
     }
 
-    /** Remembers that [address] of [endpoint] worked, so that the next connection tries it first. */
-    fun connectedTo(address: String, endpoint: Endpoint, now: Long) = copy(
-        addresses = (listOf(address) + endpoint.addresses).distinct().take(MAX_ADDRESSES),
-        port = endpoint.port,
+    /** Remembers that [address] worked, so that the next connection tries it first. */
+    fun connectedTo(address: String, port: Int, now: Long) = copy(
+        addresses = (listOf(address) + addresses).distinct().take(MAX_ADDRESSES),
+        port = port,
         lastUsed = now,
     )
-
-    /** Puts the address that worked last to the front, so the next connection does not wait for the others. */
-    fun preferring(address: String) = copy(addresses = listOf(address) + (addresses - address))
 }
 
 private val json = Json { ignoreUnknownKeys = true }

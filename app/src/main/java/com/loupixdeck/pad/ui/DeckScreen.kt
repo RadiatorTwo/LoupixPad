@@ -72,7 +72,8 @@ fun DeckScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .keepScreenOn()
+            // Without a connection the phone may go to sleep, as the host can be gone for the night.
+            .then(if (statusText == null) Modifier.keepScreenOn() else Modifier)
             .safeDrawingPadding(),
         contentAlignment = Alignment.Center,
     ) {
