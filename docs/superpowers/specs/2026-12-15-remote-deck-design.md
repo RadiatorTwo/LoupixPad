@@ -71,23 +71,34 @@ connection state, pairing and settings.
 
 The server is Kestrel through the ASP.NET Core framework reference **(call)**: it brings TLS,
 WebSockets and later static files for the web client. `HttpListener` needs administrator setup for TLS
-on Windows. The first stage measures how much the release grows; if that is not acceptable, the
-fallback is `TcpListener` with `SslStream` and `WebSocket.CreateFromStream`.
+on Windows. The price is size: an empty self-contained app grew by about 14 MB on Windows and Linux
+(compressed single file, ReadyToRun, measured with .NET 9), so a release of about 49 MB would become
+about 63 MB. The alternative without that growth is `TcpListener` with `SslStream` and
+`WebSocket.CreateFromStream`, where the HTTP part and later the file delivery are written by hand.
 
 ### Device class and registry
 
 - The class is `RemoteDeckDevice`, the model name "Remote Deck", slug `remote-deck` **(call)**.
 - The geometry of a remote deck depends on its settings. Every paired device therefore gets its own
-  `DeviceInfo` with its own `DeviceGeometry`. Dependency injection already passes both per device.
+  `DeviceInfo` with its own `DeviceGeometry`. Dependency injection already passes both to the services
+  of each device.
+- The device object itself gets neither. `LoupedeckDeviceService.StartDevice` creates it through
+  `Activator.CreateInstance` with port and baud rate only. Device creation needs a way to build a
+  `RemoteDeckDevice` with its geometry and connection, without changing how USB decks are created.
 - The store holds columns, rows and dial count, because the geometry is needed before the config is
   loaded.
 - The model has no USB identity. It must never match a USB scan, and lookups by VID/PID and by slug have
   to find it.
-- `DeviceRegistry.FitOf` treats equal slugs as an exact fit. For remote decks it must also compare the
-  grid, or a profile package from a larger grid would claim to fit.
-- In the base class, `DrawScreen`, `SetBrightness`, `Vibrate` and `ClearDisplays` become overridable,
-  and a device can supply its own connection. Any command that is not overridden ends in a connection
-  that acknowledges and drops it, as `VirtualSerialConnection` does.
+- `DeviceRegistry.FitOf` treats equal slugs as an exact fit. Package import also compares the number of
+  keys, so a package with more keys is already reported. A different shape with the same number of keys
+  (3x4 and 4x3) and a smaller grid are not. Packages get optional fields for columns and rows, and the
+  import warns when they differ from the target.
+- In the base class, `DrawScreen`, `DrawTextButton`, `ShowCenter`, `SetBrightness`, `Vibrate` and
+  `ClearDisplays` become overridable, and a device can supply its own connection. Any command that is
+  not overridden ends in a connection that acknowledges and drops it, as `VirtualSerialConnection`
+  does. Dropped drawing commands are logged in debug builds, so a forgotten one shows up.
+- Animated keys are drawn with `show: false` and shown together by `ShowCenter`. The device collects
+  them and sends one batch at that point.
 
 ### Keys
 
@@ -150,10 +161,12 @@ need a path that tells the remote deck about a changed value.
 5. LoupixDeck issues a device id and a random 256-bit token. It stores only a hash of the token; the app
    keeps the token in storage protected by the Android Keystore and excluded from backups.
 6. Later connections present id and token. Removing a device in LoupixDeck invalidates the token and
-   closes the connection.
+   closes the connection. The config file and the device's settings are kept **(call)**.
 
-The device id serves as the device's serial. After reinstalling the app, the phone gets a new id. The
-"Add device" dialog therefore offers to replace an existing device, which keeps its config **(call)**.
+The device id serves as the device's serial. After reinstalling the app or pairing again, a phone would
+get a new id and with it an empty deck. The "Add device" dialog therefore offers to take over an
+existing or removed device. The phone then gets that device's id, and with it the config, grid and dials
+**(call)**.
 
 Wrong codes and tokens are rate-limited. Unauthenticated connections are closed after a few seconds and
 cannot trigger anything.
@@ -228,7 +241,7 @@ messages are never dropped or merged, except that dial steps of one dial may be 
 Each stage is usable on its own and gets its own pull request per repository.
 
 1. **Connection:** protocol document, server, certificate, pairing, greeting; host list and scanner in
-   the app. Measures release size and checks the Android network permission.
+   the app. Checks the Android network permission.
 2. **Keys:** `RemoteDeckDevice`, key images, presses, attach and detach, main window layout; deck screen
    with the default grid.
 3. **Everyday use:** mDNS, reconnect, several phones, brightness, vibration, immersive mode.
