@@ -49,10 +49,23 @@ class HostDiscovery(private val context: Context) {
         val listener = Listener(changes)
         launch {
             // One after the other: older systems refuse to resolve two services at a time.
+            val services = LinkedHashMap<String, NsdServiceInfo>()
             val found = LinkedHashMap<String, DiscoveredHost>()
-            for ((service, isThere) in changes) {
-                val host = if (isThere) resolve(service)?.toHost() else null
-                if (host != null) found[service.serviceName] = host else found.remove(service.serviceName)
+            while (true) {
+                val change = withTimeoutOrNull(REFRESH_INTERVAL) { changes.receive() }
+                val outdated = if (change == null) {
+                    // The system does not report a new address or port of a service that it still knows, as
+                    // after a crash of the host. So all of them are looked up again from time to time.
+                    services.values.toList()
+                } else if (change.isThere) {
+                    services[change.service.serviceName] = change.service
+                    listOf(change.service)
+                } else {
+                    services.remove(change.service.serviceName)
+                    found.remove(change.service.serviceName)
+                    emptyList()
+                }
+                for (service in outdated) resolve(service)?.toHost()?.let { found[service.serviceName] = it }
                 send(found.values.toList())
             }
         }
@@ -132,6 +145,7 @@ class HostDiscovery(private val context: Context) {
         const val TAG = "HostDiscovery"
         const val SERVICE_TYPE = "_loupixdeck._tcp"
         const val RESOLVE_ATTEMPTS = 3
+        val REFRESH_INTERVAL = 5.seconds
         val RESOLVE_TIMEOUT = 5.seconds
         val RESOLVE_PAUSE = 500.milliseconds
     }
