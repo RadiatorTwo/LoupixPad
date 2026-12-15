@@ -22,6 +22,8 @@ class ProtocolTest {
             code = "code-1",
         )
         assertEquals(PairingLink.ParseResult.Valid(expected), PairingLink.parse("  $link\n"))
+        // Keyboards like to capitalise the first word.
+        assertEquals(PairingLink.ParseResult.Valid(expected), PairingLink.parse(link.replaceFirst("https", "Https")))
     }
 
     @Test

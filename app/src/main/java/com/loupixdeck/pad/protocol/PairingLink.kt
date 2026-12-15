@@ -32,7 +32,7 @@ data class PairingLink(
             } catch (_: URISyntaxException) {
                 return ParseResult.Invalid
             }
-            if (uri.scheme != "https" || uri.path != "/pair" || uri.rawFragment == null) return ParseResult.Invalid
+            if (!uri.scheme.equals("https", ignoreCase = true) ||uri.path != "/pair" || uri.rawFragment == null) return ParseResult.Invalid
 
             val values = uri.rawFragment.split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
             val version = values["v"]?.toIntOrNull() ?: return ParseResult.Invalid
