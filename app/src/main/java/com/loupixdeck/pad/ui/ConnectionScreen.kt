@@ -64,9 +64,19 @@ fun ConnectionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (status) {
-                ConnectionStatus.Connecting, is ConnectionStatus.Connected -> {
+                is ConnectionStatus.Connecting, is ConnectionStatus.Connected -> {
+                    val problem = (status as? ConnectionStatus.Connecting)?.problem
+                    if (problem != null) {
+                        Text(
+                            text = stringResource(problem.text()),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     CircularProgressIndicator()
-                    Text(stringResource(R.string.connection_connecting))
+                    Text(
+                        stringResource(if (problem == null) R.string.connection_connecting else R.string.connection_trying_again),
+                    )
                 }
                 is ConnectionStatus.Failed -> {
                     Text(

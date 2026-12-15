@@ -11,10 +11,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.loupixdeck.pad.BuildConfig
 import com.loupixdeck.pad.connection.ConnectResult
+import com.loupixdeck.pad.connection.DiscoveredHost
 import com.loupixdeck.pad.connection.Endpoint
 import com.loupixdeck.pad.connection.Failure
 import com.loupixdeck.pad.connection.HostConnector
+import com.loupixdeck.pad.connection.HostDiscovery
+import com.loupixdeck.pad.connection.HostSession
+import com.loupixdeck.pad.connection.RetryPauses
+import com.loupixdeck.pad.connection.isTemporary
+import com.loupixdeck.pad.connection.mayUseLocalNetwork
 import com.loupixdeck.pad.deck.Deck
+import com.loupixdeck.pad.deck.DeckState
 import com.loupixdeck.pad.protocol.ClientInfo
 import com.loupixdeck.pad.protocol.Message
 import com.loupixdeck.pad.protocol.PairingLink
@@ -24,6 +31,8 @@ import com.loupixdeck.pad.storage.TokenCipher
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,10 +40,14 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface Screen {
     data object Hosts : Screen
@@ -46,12 +59,27 @@ sealed interface Screen {
 }
 
 sealed interface ConnectionStatus {
-    data object Connecting : ConnectionStatus
+    /** [problem] is why the attempt before this one failed, [picture] what the deck showed last. */
+    data class Connecting(
+        val problem: Problem? = null,
+        val picture: DeckState<ImageBitmap>? = null,
+    ) : ConnectionStatus
 
-    data class Connected(val deck: Deck<ImageBitmap>) : ConnectionStatus
+    /** [picture] is what an earlier connection showed, until the host has sent its keys. */
+    data class Connected(val deck: Deck<ImageBitmap>, val picture: DeckState<ImageBitmap>? = null) : ConnectionStatus
 
     data class Failed(val problem: Problem) : ConnectionStatus
 }
+
+/** What the deck shows or showed last, or null when it never got its keys. */
+fun ConnectionStatus.picture(): DeckState<ImageBitmap>? = when (this) {
+    is ConnectionStatus.Connecting -> picture
+    is ConnectionStatus.Connected -> deck.state.value?.takeIf { it.batch > 0 } ?: picture
+    is ConnectionStatus.Failed -> null
+}
+
+/** How a connection or an attempt ended. [failure] is null before the first one. */
+private data class SessionEnd(val failure: Failure?, val lasted: Duration, val picture: DeckState<ImageBitmap>?)
 
 /** What went wrong, from the user's point of view. */
 sealed interface Problem {
@@ -72,17 +100,24 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     private var connection: Job? = null
     private var visible = false
     private var reconnectWhenVisible = false
+    private var pairing = false
 
     val hosts: StateFlow<List<PairedHost>> = store.hosts
     val screen: StateFlow<Screen> = mutableScreen.asStateFlow()
 
+    /** The hosts that announce themselves. The search goes on for a while after the last look at it, so
+     * that it survives the attempts to connect between two looks. */
+    val discovered: StateFlow<List<DiscoveredHost>> = HostDiscovery(application).hosts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SEARCH_LINGER_MS, replayExpirationMillis = 0), emptyList())
+
     init {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             try {
-                store.load()
+                withContext(Dispatchers.IO) { store.load() }
             } catch (e: IOException) {
                 Log.w(TAG, "The hosts could not be read", e)
             }
+            connectOnStart()
         }
     }
 
@@ -97,31 +132,43 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun pair(link: PairingLink) = start(link.hostId, link.hostName) {
+        pairing = true
         val endpoint = Endpoint(link.addresses, link.port, link.fingerprint)
-        open(connector.connect(endpoint, Message.pair(link.code, clientInfo()))) { result ->
-            val device = result.welcome.device
-            val token = device?.token ?: throw IOException("The host sent no token")
-            // The host cannot send the token again, so it is stored before anything else happens.
-            PairedHost(
-                id = link.hostId,
-                name = result.welcome.host?.name ?: link.hostName,
-                addresses = link.addresses,
-                port = link.port,
-                fingerprint = link.fingerprint,
-                deviceId = device.id,
-                encryptedToken = cipher.encrypt(token),
-            )
+        // Not repeated after a failure, because the code works only once.
+        when (val result = connector.connect(endpoint, Message.pair(link.code, clientInfo()))) {
+            is ConnectResult.Failed -> fail(result.failure)
+            is ConnectResult.Connected -> {
+                val stored = store(result) {
+                    val device = result.welcome.device
+                    val token = device?.token ?: throw IOException("The host sent no token")
+                    PairedHost(
+                        id = link.hostId,
+                        name = result.welcome.host?.name ?: link.hostName,
+                        addresses = link.addresses,
+                        port = link.port,
+                        fingerprint = link.fingerprint,
+                        deviceId = device.id,
+                        // The host cannot send the token again, so it is stored before anything else happens.
+                        encryptedToken = cipher.encrypt(token),
+                    ).connectedTo(result.address, endpoint, System.currentTimeMillis())
+                }
+                pairing = false
+                if (!stored) return@start
+                if (visible) {
+                    val end = run(result.session, null)
+                    keepConnected(link.hostId, end)
+                } else {
+                    reconnectWhenVisible = true
+                    result.session.close()
+                }
+            }
         }
     }
 
-    fun connect(host: PairedHost) = start(host.id, host.name) {
-        val token = withContext(Dispatchers.IO) { cipher.decrypt(host.encryptedToken) }
-        if (token == null) {
-            setStatus(ConnectionStatus.Failed(Problem.Storage))
-        } else {
-            val greeting = Message.hello(host.deviceId, token, clientInfo())
-            open(connector.connect(host.endpoint(null), greeting)) { host.copy(name = it.welcome.host?.name ?: host.name) }
-        }
+    fun connect(host: PairedHost) = connect(host, null)
+
+    private fun connect(host: PairedHost, picture: DeckState<ImageBitmap>?) = start(host.id, host.name, picture) {
+        keepConnected(host.id, SessionEnd(null, Duration.ZERO, picture))
     }
 
     /** Tries the host of the connection screen again. */
@@ -149,63 +196,129 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     /** The app is in front again. */
     fun onVisible() {
         visible = true
-        if (reconnectWhenVisible) retry()
+        if (!reconnectWhenVisible) return
         reconnectWhenVisible = false
+        val current = mutableScreen.value as? Screen.Connection ?: return
+        hosts.value.find { it.id == current.hostId }?.let { connect(it, current.status.picture()) }
     }
 
-    /** The app is in the background, where it must not keep a connection. An attempt may finish, so
-     * that a pairing is not lost. */
+    /** The app is in the background, where it must not keep a connection. Pairing may finish, so that it
+     * is not lost. */
     fun onHidden() {
         visible = false
-        val current = mutableScreen.value as? Screen.Connection
-        if (current?.status is ConnectionStatus.Connected) {
-            disconnect()
+        val current = mutableScreen.value as? Screen.Connection ?: return
+        if (pairing || current.status is ConnectionStatus.Failed) return
+        disconnect()
+        setStatus(ConnectionStatus.Connecting(picture = current.status.picture()))
+        reconnectWhenVisible = true
+    }
+
+    /** Connects to the host used last, if the user has not gone anywhere else yet. */
+    private fun connectOnStart() {
+        if (screen.value != Screen.Hosts || !getApplication<Application>().mayUseLocalNetwork()) return
+        val host = hosts.value.maxByOrNull { it.lastUsed } ?: return
+        if (visible) {
+            connect(host)
+        } else {
+            mutableScreen.value = Screen.Connection(host.id, host.name, ConnectionStatus.Connecting())
             reconnectWhenVisible = true
         }
     }
 
-    private fun start(hostId: String, hostName: String, block: suspend () -> Unit) {
+    private fun start(
+        hostId: String,
+        hostName: String,
+        picture: DeckState<ImageBitmap>? = null,
+        block: suspend () -> Unit,
+    ) {
         disconnect()
-        mutableScreen.value = Screen.Connection(hostId, hostName, ConnectionStatus.Connecting)
+        mutableScreen.value = Screen.Connection(hostId, hostName, ConnectionStatus.Connecting(picture = picture))
         connection = viewModelScope.launch { block() }
     }
 
-    private suspend fun open(result: ConnectResult, host: (ConnectResult.Connected) -> PairedHost) {
-        when (result) {
-            is ConnectResult.Failed -> fail(result.failure)
-            is ConnectResult.Connected -> {
-                try {
-                    // Not cancellable: the host already counts this device as paired.
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        val paired = host(result).preferring(result.address)
-                        try {
-                            store.save(paired)
-                        } catch (e: IOException) {
-                            // A stored host only misses its new name or address order.
-                            if (hosts.value.none { it.encryptedToken == paired.encryptedToken }) throw e
-                            Log.w(TAG, "The host could not be updated", e)
-                        }
+    /** Connects to a paired host again and again until that makes no sense any more. */
+    private suspend fun keepConnected(hostId: String, first: SessionEnd) {
+        val pauses = RetryPauses()
+        var last = first
+        var tried: DiscoveredHost? = null
+        while (true) {
+            last.failure?.let { failure ->
+                if (!failure.isTemporary()) return fail(failure)
+                pauses.connectionEnded(last.lasted)
+                setStatus(ConnectionStatus.Connecting(Problem.Connection(failure), last.picture))
+                waitForHost(hostId, tried, pauses.next())
+            }
+
+            val host = hosts.value.find { it.id == hostId } ?: return showHosts()
+            val token = withContext(Dispatchers.IO) { cipher.decrypt(host.encryptedToken) }
+                ?: return setStatus(ConnectionStatus.Failed(Problem.Storage))
+            tried = announcementOf(hostId)
+            val endpoint = host.endpoint(tried)
+            last = when (val result = connector.connect(endpoint, Message.hello(host.deviceId, token, clientInfo()))) {
+                is ConnectResult.Failed -> SessionEnd(result.failure, Duration.ZERO, last.picture)
+                is ConnectResult.Connected -> {
+                    val stored = store(result) {
+                        host.copy(name = result.welcome.host?.name ?: host.name)
+                            .connectedTo(result.address, endpoint, System.currentTimeMillis())
                     }
-                    currentCoroutineContext().ensureActive()
-                } catch (e: CancellationException) {
-                    result.session.close()
-                    throw e
-                } catch (e: IOException) {
-                    return abandon(result, e)
-                } catch (e: GeneralSecurityException) {
-                    return abandon(result, e)
-                }
-                if (visible) {
-                    val deck = Deck(::decodeImage, result.session::send)
-                    setStatus(ConnectionStatus.Connected(deck))
-                    // Not on the main thread, which would stutter while images are decoded.
-                    fail(withContext(Dispatchers.Default) { result.session.run(deck::receive, deck::receive) })
-                } else {
-                    reconnectWhenVisible = true
-                    result.session.close()
+                    if (!stored) return
+                    run(result.session, last.picture)
                 }
             }
         }
+    }
+
+    /** Waits for the next attempt, but not longer than until the host announces itself anew. */
+    private suspend fun waitForHost(hostId: String, tried: DiscoveredHost?, pause: Duration) {
+        var known = tried
+        withTimeoutOrNull(pause) {
+            discovered.first {
+                val now = announcementOf(hostId)
+                val isNew = now != null && now != known
+                known = now
+                isNew
+            }
+        }
+    }
+
+    private fun announcementOf(hostId: String) = discovered.value.find { it.id == hostId }
+
+    /** Shows the deck until the connection ends. [picture] is what to show until the host has sent its keys. */
+    private suspend fun run(session: HostSession, picture: DeckState<ImageBitmap>?): SessionEnd {
+        val began = TimeSource.Monotonic.markNow()
+        val deck = Deck(::decodeImage, session::send)
+        val connected = ConnectionStatus.Connected(deck, picture)
+        setStatus(connected)
+        // Not on the main thread, which would stutter while images are decoded.
+        val failure = withContext(Dispatchers.Default) { session.run(deck::receive, deck::receive) }
+        return SessionEnd(failure, began.elapsedNow(), connected.picture())
+    }
+
+    /** Stores the host of a new connection. False when that failed, which the user then sees. */
+    private suspend fun store(result: ConnectResult.Connected, host: () -> PairedHost): Boolean {
+        try {
+            // Not cancellable: the host already counts this device as paired.
+            withContext(NonCancellable + Dispatchers.IO) {
+                val paired = host()
+                try {
+                    store.save(paired)
+                } catch (e: IOException) {
+                    // A stored host only misses its new name or address order.
+                    if (hosts.value.none { it.encryptedToken == paired.encryptedToken }) throw e
+                    Log.w(TAG, "The host could not be updated", e)
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            return true
+        } catch (e: CancellationException) {
+            result.session.close()
+            throw e
+        } catch (e: IOException) {
+            abandon(result, e)
+        } catch (e: GeneralSecurityException) {
+            abandon(result, e)
+        }
+        return false
     }
 
     private fun abandon(result: ConnectResult.Connected, cause: Exception) {
@@ -223,6 +336,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun disconnect() {
         reconnectWhenVisible = false
+        pairing = false
         connection?.cancel()
         connection = null
     }
@@ -238,5 +352,6 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val TAG = "PadViewModel"
+        const val SEARCH_LINGER_MS = 15_000L
     }
 }
