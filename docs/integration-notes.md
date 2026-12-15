@@ -23,6 +23,10 @@ to the `LoupixDeck/` project folder in the LoupixDeck repository.
 - Swiping a bar is relative, like turning a dial: the value does not jump to the touched position.
   Tapping a bar presses the dial.
 - Portrait and landscape show the same grid, so every key keeps its row and column.
+- Pairing works by QR code: LoupixDeck shows it, the app scans it. It carries the host's addresses
+  and what the app needs to verify the encrypted connection. Pairing happens once per phone and host;
+  LoupixDeck lists paired devices and can remove them.
+- Network access is off in LoupixDeck by default.
 - The number of dials, 0 to 6, is set in LoupixDeck per device, like the grid.
 
 ## How LoupixDeck manages devices today
@@ -90,8 +94,8 @@ existing buttons to other positions unless the stored pages are converted.
 2. What happens to the buttons outside the grid when it shrinks?
 3. Does LoupixDeck send finished key images only, or text and animations as separate data?
 4. Which image format and key resolution are used, and how are unchanged images avoided?
-5. How does pairing work (code, QR code), and is the connection encrypted? Android blocks unencrypted
-   traffic by default at the app's target SDK.
+5. What exactly does the QR code contain, and which scanner does the app use? Android blocks
+   unencrypted traffic by default at the app's target SDK.
    SDK 37 also has the permission `ACCESS_LOCAL_NETWORK`; check what it requires for mDNS and
    WebSocket connections.
 6. Which serial identifies a phone, so that its config file stays the same across reinstalls?
