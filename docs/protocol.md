@@ -1,0 +1,133 @@
+# Remote deck protocol
+
+Version 1.0. This document specifies how a remote deck (the client, for example LoupixPad) talks to
+LoupixDeck (the host). It covers pairing, greeting and the connection check. Messages for keys, dials
+and images are added with the stages that need them; see the
+[design](superpowers/specs/2026-12-15-remote-deck-design.md).
+
+## Transport
+
+- WebSocket over TLS 1.2 or newer: `wss://<address>:<port>/deck`. The default port is 47815.
+- Control messages are UTF-8 JSON objects in text messages. Every message has a string field `type`.
+- Binary messages are reserved for images. A client never sends binary messages.
+- The host's certificate is self-signed. The client accepts exactly one public key, the one whose
+  fingerprint was in the pairing link, and ignores name, issuer and validity.
+
+The fingerprint is SHA-256 over the DER-encoded SubjectPublicKeyInfo of the certificate, written as
+base64url without padding (43 characters).
+
+## Versions
+
+The first message of each side has `protocol` with `major` and `minor`, and `capabilities`, a list of
+strings. Version 1.0 defines no capabilities.
+
+- Different major versions cannot talk to each other. The host answers with `rejected` and the reason
+  `protocol-version`. If the host's major version is lower, LoupixDeck needs an update, otherwise the
+  client does.
+- Unknown message types, fields and capabilities are ignored. A minor version can therefore add to the
+  protocol, but never change the meaning of something that exists.
+
+## Pairing link
+
+The QR code contains this URL:
+
+```
+https://<address>:<port>/pair#v=1&h=<host id>&n=<host name>&a=<address>,<address>&f=<fingerprint>&c=<code>
+```
+
+| Field | Content |
+| --- | --- |
+| `v` | Major protocol version |
+| `h` | Host id, stays the same for an installation of LoupixDeck |
+| `n` | Host name to display |
+| `a` | All LAN addresses of the host, the most likely one first |
+| `f` | Fingerprint |
+| `c` | One-time code |
+
+Values are percent-encoded. All addresses use the port of the URL. The code is valid for one pairing
+and for two minutes. The host has one valid code at a time; a new one replaces the previous one.
+
+## Greeting
+
+The client sends the first message within 5 seconds, either `pair` or `hello`.
+
+```json
+{
+  "type": "pair",
+  "protocol": { "major": 1, "minor": 0 },
+  "capabilities": [],
+  "code": "q3J0...",
+  "client": { "name": "Galaxy S23 Ultra", "kind": "android", "version": "0.1.0" }
+}
+```
+
+```json
+{
+  "type": "hello",
+  "protocol": { "major": 1, "minor": 0 },
+  "capabilities": [],
+  "id": "4f1c9a0be2d37756",
+  "token": "pV9x...",
+  "client": { "name": "Galaxy S23 Ultra", "kind": "android", "version": "0.1.0" }
+}
+```
+
+The host answers with `welcome`:
+
+```json
+{
+  "type": "welcome",
+  "protocol": { "major": 1, "minor": 0 },
+  "capabilities": [],
+  "host": { "id": "c0a8...", "name": "DESKTOP", "version": "1.40.0" },
+  "device": { "id": "4f1c9a0be2d37756", "token": "pV9x..." }
+}
+```
+
+`device.token` is present only in the answer to `pair`. The client stores id and token and uses them
+for every later `hello`. Pairing also completes the greeting, so the connection can be used right away.
+
+After pairing, the client must store the token before it does anything else: the host keeps only a hash
+and cannot send the token again.
+
+## Rejection
+
+The host can send `rejected` as an answer to the greeting or at any later time. It then closes the
+connection with code 1008.
+
+```json
+{ "type": "rejected", "protocol": { "major": 1, "minor": 0 }, "reason": "token-invalid" }
+```
+
+| Reason | Meaning |
+| --- | --- |
+| `protocol-version` | The major versions differ |
+| `code-invalid` | The code is wrong, expired or was already used |
+| `token-invalid` | The device is unknown, or it was removed or taken over |
+| `rate-limited` | Too many failed attempts from this address |
+| `bad-message` | The first message was not a valid `pair` or `hello` |
+| `removed` | The user removed the device while it was connected |
+| `replaced` | The device connected a second time; the newer connection stays |
+| `internal` | The host could not complete the request |
+
+A client treats an unknown reason like `internal`. It does not reconnect automatically after
+`removed`, `replaced`, `token-invalid` or `protocol-version`.
+
+## Connection check
+
+```json
+{ "type": "ping", "n": 17 }
+```
+
+The receiver answers with `pong` and the same `n`. The host sends a `ping` every 5 seconds; the client
+may send its own. Each side drops the connection when nothing has arrived for 15 seconds. These are
+ordinary messages rather than WebSocket pings, because web pages cannot send or see those.
+
+## Limits
+
+- Messages from the client: 16 KiB. A larger one closes the connection with code 1009.
+- Five failed greetings from one address within a minute block that address for one minute. During that
+  time every greeting gets `rate-limited`.
+- The host limits the number of connections that have not completed the greeting.
+
+A wrong, missing or late greeting has no effect other than closing the connection.

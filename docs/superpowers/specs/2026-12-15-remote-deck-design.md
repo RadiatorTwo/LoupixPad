@@ -212,8 +212,10 @@ messages are never dropped or merged, except that dial steps of one dial may be 
   pauses, at most 10 seconds apart, and keeps the last picture dimmed with a status line **(call)**.
 - The connection runs only while the deck is visible **(call)**. The display stays on meanwhile.
 - The host's brightness sets the brightness of the app window only, not of the phone **(call)**.
-- Android SDK 37 has the permission `ACCESS_LOCAL_NETWORK`. The first stage checks what it requires for
-  mDNS and connections.
+- `ACCESS_LOCAL_NETWORK` is a runtime permission in the group "Nearby devices". Android 17 enforces it
+  for apps with `targetSdk` 37 or higher, for connections to LAN addresses as well as for mDNS. Without
+  it a TCP connection runs into a timeout that looks like a host that is switched off, so the app asks
+  before the first connection and names the permission when it is refused.
 
 ### Deck layout
 
