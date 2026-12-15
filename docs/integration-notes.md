@@ -9,6 +9,8 @@ to the `LoupixDeck/` project folder in the LoupixDeck repository.
 - LoupixPad is its own repository. The desktop side of the API lives in LoupixDeck.
 - LoupixPad gets its own device class in LoupixDeck instead of emulating an existing model at the
   transport.
+- LoupixDeck renders only what it renders for real devices: the content of the keys. The app renders
+  its own user interface.
 
 ## How LoupixDeck manages devices today
 
