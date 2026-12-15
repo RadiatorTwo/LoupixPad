@@ -58,12 +58,25 @@ class ProtocolTest {
     fun messageRoundTrip() {
         val client = ClientInfo("Phone", "android", "0.1.0")
         assertEquals(
-            """{"type":"pair","protocol":{"major":1,"minor":2},"capabilities":[],"imageCache":128,"code":"abc",""" +
+            """{"type":"pair","protocol":{"major":1,"minor":3},"capabilities":[],"imageCache":128,"code":"abc",""" +
                 """"client":{"name":"Phone","kind":"android","version":"0.1.0"}}""",
             Message.pair("abc", client).encode(),
         )
         assertEquals(Message("ping", n = 17), Message.decode("""{"type":"ping","n":17,"later":{"a":1}}"""))
         for (text in listOf("", "[]", "{}", """{"type":""", """{"type":"ping","n":"x"}""")) assertNull(Message.decode(text))
+    }
+
+    @Test
+    fun dialMessagesFollowTheSpecification() {
+        assertEquals(
+            Message("dials", values = listOf(DialValue(0, "Volume", 0.42, "42%"), DialValue(1))),
+            Message.decode(
+                """{"type":"dials","values":[{"index":0,"label":"Volume","value":0.42,"text":"42%"},{"index":1}]}""",
+            ),
+        )
+        assertEquals(2, Message.decode("""{"type":"layout","columns":4,"rows":3,"dials":2,"keySize":180}""")?.dials)
+        assertEquals("""{"type":"dial","index":0,"turn":-3}""", Message(MessageType.DIAL, index = 0, turn = -3).encode())
+        assertEquals("""{"type":"dial","index":0,"down":true}""", Message(MessageType.DIAL, index = 0, down = true).encode())
     }
 
     @Test
