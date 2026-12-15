@@ -11,7 +11,7 @@ class DialSwipe(private val stepPx: Float, private val slopPx: Float) {
     private var distance = 0f
     private var rest = 0f
 
-    /** True as long as the finger has stayed where it went down. */
+    /** True as long as the finger has stayed where it went down and has turned nothing. */
     var isTap = true
         private set
 
@@ -25,6 +25,7 @@ class DialSwipe(private val stepPx: Float, private val slopPx: Float) {
         rest += dy
         val steps = (rest / stepPx).toInt()
         rest -= steps * stepPx
+        if (steps != 0) isTap = false
         return -steps
     }
 }

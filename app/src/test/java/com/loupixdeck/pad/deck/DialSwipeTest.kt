@@ -23,6 +23,12 @@ class DialSwipeTest {
     fun turningBackNeedsAFullStep() = assertEquals(listOf(0, 0, -1), moves(-9f, 9f, 1f))
 
     @Test
+    fun turningIsNeverATap() {
+        assertEquals(listOf(0, 1), moves(5f, -10f))
+        assertFalse(swipe.isTap)
+    }
+
+    @Test
     fun movementEndsATap() {
         assertTrue(swipe.isTap)
         swipe.move(-3f)
