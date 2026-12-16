@@ -46,7 +46,7 @@
 
 **Produces:** message types `screen`, `wallpaper`, `need`, `frame`, `clear`, `wake`, `pages`, `page`; fields `Width, Height, Portrait, Landscape, Slide, Layer, Count, Current`; `RemoteDeckProtocol.LayersCapability`, `WriteWallpaper(ulong id, ReadOnlySpan<byte> webp, int offset, int length)`, `WriteFrame(FrameLayer layer, long number, ReadOnlySpan<byte> webp)`; `enum FrameLayer : byte { Background, Cover }`.
 
-- [ ] Test each message and both binary layouts against `protocol.md` on both sides, implement, commit.
+- [x] Test each message and both binary layouts against `protocol.md` on both sides, implement, commit.
 
 ### Task 2: Link, session and store (desktop)
 
@@ -57,8 +57,8 @@
 - `enum SendLane { Keys, Frames, Wallpapers }`; `IRemoteDeckSession.Send(message, lane)`, `SendImage(byte[])`, `SendFrame(byte[])`, `SendWallpaper(EncodedWallpaper, Action sent)`.
 - `RemoteDeckLink`: `Layered`, `Screen`→unchanged, `Display` (`RemoteScreen`), `IsLandscape`, `SetWallpapers(EncodedWallpaper portrait, EncodedWallpaper landscape)`, `SetFrame(FrameLayer, byte[] webp)`, `ClearFrame(FrameLayer)`, `TakesFrame(FrameLayer)`, `SetPages(int count, int current)`, `Show(int slide = 0)`; events `LayersChanged`, `DisplayChanged`, `PageTurned(int)`, `Woken`.
 
-- [ ] Tests: layered client gets pages, wallpaper and frames, another one none of them; one frame and one wallpaper at a time, newest wins; keys overtake frames and wallpapers in the session; pieces are complete; reconnect sends frames and pages again; slide with changed keys only, also without any; odd sizes ignored; screen survives a store reload, a stage 4 file loads.
-- [ ] Implement, commit.
+- [x] Tests: layered client gets pages, wallpaper and frames, another one none of them; one frame and one wallpaper at a time, newest wins; keys overtake frames and wallpapers in the session; pieces are complete; reconnect sends frames and pages again; slide with changed keys only, also without any; odd sizes ignored; screen survives a store reload, a stage 4 file loads.
+- [x] Implement, commit.
 
 ### Task 3: Landscape slot (desktop)
 
@@ -66,8 +66,8 @@
 
 **Produces:** `TouchButtonPage.LandscapeWallpaper`, not written while empty; `HasAnyWallpaper` and `HasOwnBackground` count it only with `Geometry.HasOrientations`.
 
-- [ ] Tests: old JSON loads, empty slot not written, round trip, copy of page and background, USB geometry ignores it.
-- [ ] Implement, commit.
+- [x] Tests: old JSON loads, empty slot not written, round trip, copy of page and background, USB geometry ignores it.
+- [x] Implement, commit.
 
 ### Task 4: Transparent keys and wallpaper images (desktop)
 
@@ -75,40 +75,73 @@
 
 **Produces:** `RemoteWallpaper.SlotFor(page, landscape)`, `Render(...)`, `Encode(...)`; the controller pushes wallpapers with `LatestOnly`.
 
-- [ ] Tests: key without, with half-transparent and with opaque background; back tile; without any background black as before; landscape fallback fills and keeps dim and mirror; dim rendered in; exact size; missing file gives none.
-- [ ] Implement, commit.
+- [x] Tests: key without, with half-transparent and with opaque background; back tile; without any background black as before; landscape fallback fills and keeps dim and mirror; dim rendered in; exact size; missing file gives none.
+- [x] Implement, commit.
 
 ### Task 5: Moving content (desktop)
 
 **Files:** `FullDisplayFrameWriter.cs`, `ScreensaverAnimationSource.cs`, `PluginFullDisplayAnimationSource.cs`, `WallpaperAnimationManager.cs`, `ScreensaverManager.cs`, new `Services/Animation/LayerVideoSource.cs`; tests for the writer's target
 
-- [ ] Background video per orientation, screensaver and plugin screensaver as cover, `wake`, restart on turning. Commit.
+- [x] Background video per orientation, screensaver and plugin screensaver as cover, `wake`, restart on turning. Commit.
 
 ### Task 6: Pages and slide (desktop)
 
 **Files:** `TouchPageAnimator.cs`, `LoupedeckLiveSController.RemoteLayers.cs`
 
-- [ ] `pages` for pages and custom folders, none in plugin folders and takeovers; `page` through the animator and the folder paging; slide only with the setting. Commit.
+- [x] `pages` for pages and custom folders, none in plugin folders and takeovers; `page` through the animator and the folder paging; slide only with the setting. Commit.
 
 ### Task 7: Settings and main window (desktop)
 
 **Files:** `TouchPageWallpaperSettingsViewModel.cs`, its view, `RemoteDeckLayout.axaml(.cs)`, `en/de/es.json`
 
-- [ ] Portrait and landscape targets with previews in the phone's shape, landscape shows what it falls back to; wallpaper behind the grid in the main window. Commit.
+- [x] Portrait and landscape targets with previews in the phone's shape, landscape shows what it falls back to; wallpaper behind the grid in the main window. Commit.
 
 ### Task 8: App layers
 
 **Files:** `deck/Deck.kt`, new `deck/Layers.kt`, new `storage/WallpaperStore.kt`, `ui/DeckScreen.kt`, `ui/DeckArrangement.kt`, new `ui/PageIndicator.kt`, `ui/PadViewModel.kt`, strings; tests for each non-UI part
 
-- [ ] Wallpaper store (LRU, damaged file, pieces), state and answers, layout with the reserved indicator.
-- [ ] Layers on screen: 1:1 background, cross-fade, frames, cover with `wake`, slide, indicator. Commit per part.
+- [x] Wallpaper store (LRU, damaged file, pieces), state and answers, layout with the reserved indicator.
+- [x] Layers on screen: 1:1 background, cross-fade, frames, cover with `wake`, slide, indicator. Commit per part.
 
 ### Task 9: Verification
 
-- [ ] All tests, Windows and Linux build, lint.
-- [ ] The list in the spec's Verification on the phone and with `--virtual-device`; results below.
+- [x] All tests, Windows and Linux build, lint.
+- [x] The list in the spec's Verification on the phone and with `--virtual-device`; results below.
 - [ ] Fresh review of both branches, fixes, status in `CLAUDE.md`.
 
 ## Results
 
-## Open
+Checked on 2026-12-16 with a Galaxy S23 Ultra (720 x 1544 pixels, 60 Hz) over Wi-Fi and debug builds. The
+host was a copy with its own config folder, started from the paired stage 4 config.
+
+| Check | Result |
+| --- | --- |
+| Tests | Desktop: all projects pass, 143 of them for remote decks. App: unit tests and lint pass |
+| Builds | Windows and Linux, no errors |
+| 1:1 wallpaper | One-pixel grid and corner markers in portrait and landscape: no pixel of the free areas differs in brightness, apart from WebP noise next to the markers |
+| No second transfer | Turning, changing the page, reconnecting and restarting the app: `need` is empty |
+| Settings | Size, position, dim and mirroring, landscape of its own and as the fallback, inherited page, generated background |
+| Keys | Transparent, half-transparent and opaque; folder with three pages; plugin folder hides the indicator; 14 pages as "2 / 14"; pages without a background look as before |
+| Main window | Shows the wallpaper behind the keys and follows the orientation of the phone |
+| App of stage 4, new host | Wallpaper in the keys, as before |
+| New app, host of stage 4 | Wallpaper in the keys, no indicator |
+| Config of stage 4 | Saved by the stage 4 host, opened by the new one: all backgrounds there, no landscape slot written |
+| Razer Stream Controller (`--virtual-device`) | Four pages with image, side displays, dim and video, old against new host: every still page is identical to the bit, as many slide and video frames |
+
+Moving content, clip of 1080 x 1920 at 30 frames per second, sent as 540 x 1158:
+
+| | Frames per second | Data | Press to new keys, median / longest |
+| --- | --- | --- | --- |
+| No video | | | 24 / 171 ms |
+| Video, portrait | 22 | 2.6 Mbit/s | 14 / 43 ms |
+| Video, landscape | 23 | 0.9 Mbit/s | |
+| Screensaver | 21 | 3.1 Mbit/s | |
+
+The 171 ms are the first drawing of a page. The frame rate is limited by the one unanswered frame: the
+phone takes about 24 ms for each, the network and the host the rest.
+
+Not tried on the phone: split screen (only the calculation is tested), dragging a slider in the settings
+with the phone connected, a screensaver from a plugin.
+
+For the release notes: a wallpaper of a remote deck now fills the whole screen instead of the key grid, so
+one that was moved or scaled can sit differently.
