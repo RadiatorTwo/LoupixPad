@@ -12,6 +12,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -43,6 +46,7 @@ fun HostsScreen(
     onConnect: (PairedHost) -> Unit,
     onRemove: (PairedHost) -> Unit,
     onAdd: () -> Unit,
+    onShowLicenses: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var removing by remember { mutableStateOf<PairedHost?>(null) }
@@ -55,6 +59,9 @@ fun HostsScreen(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
                     if (hosts.isNotEmpty() || unpaired.isNotEmpty()) TextButton(onClick = onAdd) { Text(stringResource(R.string.hosts_add)) }
+                    IconButton(onClick = onShowLicenses) {
+                        Icon(painterResource(R.drawable.ic_info), stringResource(R.string.licenses_title))
+                    }
                 },
             )
         },
@@ -137,7 +144,7 @@ private fun HostsScreenPreview() {
         HostsScreen(
             hosts = listOf(PairedHost("1", "DESKTOP", listOf("192.168.1.5"), 47815, "", "", "")),
             discovered = listOf(DiscoveredHost("2", "LAPTOP", listOf("192.168.1.6"), 47815)),
-            onConnect = {}, onRemove = {}, onAdd = {},
+            onConnect = {}, onRemove = {}, onAdd = {}, onShowLicenses = {},
         )
     }
 }
@@ -145,5 +152,10 @@ private fun HostsScreenPreview() {
 @Preview
 @Composable
 private fun NoHostsPreview() {
-    LoupixPadTheme { HostsScreen(hosts = emptyList(), discovered = emptyList(), onConnect = {}, onRemove = {}, onAdd = {}) }
+    LoupixPadTheme {
+        HostsScreen(
+            hosts = emptyList(), discovered = emptyList(),
+            onConnect = {}, onRemove = {}, onAdd = {}, onShowLicenses = {},
+        )
+    }
 }

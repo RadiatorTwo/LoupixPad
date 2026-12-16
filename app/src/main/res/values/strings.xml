@@ -16,6 +16,8 @@
     <string name="hosts_in_network">In your network</string>
     <string name="hosts_unpaired">Scan the QR code in LoupixDeck to pair</string>
 
+    <string name="licenses_title">Open source licenses</string>
+
     <string name="pair_title">Pair with LoupixDeck</string>
     <string name="pair_instructions">Point the camera at the QR code in LoupixDeck. Or copy the link there and paste it here.</string>
     <string name="pair_link">Pairing link</string>
