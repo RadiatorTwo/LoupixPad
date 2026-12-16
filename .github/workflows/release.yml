@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  # Builds and signs without a release; the APK is then only an artifact of the run.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      # The version is in app/build.gradle.kts. A tag that differs would ship an APK with a wrong number.
+      - name: Check version against tag
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(sed -n 's/^val appVersion = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::app/build.gradle.kts has version '$version', but the tag is '$TAG'"
+            exit 1
+          fi
+
+      - name: Test and lint
+        run: ./gradlew :app:testDebugUnitTest :app:lintRelease
+
+      - name: Build signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::The secrets KEYSTORE_BASE64 and KEYSTORE_PASSWORD are not set"
+            exit 1
+          fi
+          trap 'rm -f keystore.properties "$RUNNER_TEMP/release.jks"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=loupixpad\n' \
+            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" > keystore.properties
+          ./gradlew :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk LoupixPad.apk
+
+      # Android only installs an update that is signed with the same key as the installed app.
+      - name: Verify signature
+        run: |
+          expected=38f5f783c709ddae48fac330184f8c87caaec6cce4f19ddaa29277b0c8c21e84
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs LoupixPad.apk | tee certs.txt
+          grep -q "SHA-256 digest: $expected" certs.txt
+
+      - name: Keep APK as artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: LoupixPad
+          path: LoupixPad.apk
+
+      # The README links to this file name. Keep it stable.
+      - name: Upload APK to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: LoupixPad.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
