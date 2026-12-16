@@ -197,10 +197,10 @@ Changed against the plan: bars at the sides are at least 56 dp wide, because "50
 
 Fixed after the final review: a fast swipe ran a command without a step count, or the dial of a plugin folder, only once per message (on the phone 7 of 11 steps before, 11 of 11 after); a swipe that had turned a dial could also press it; a folder whose keys were all parked was deleted without a question.
 
+Fixed afterwards, on `fix/remote-deck-parked-keys-and-slow-plugins` in the LoupixDeck repository: a slow plugin held back the labels and values of all dials (tried on the phone with a plugin that takes 5 s), and renaming or deleting a folder did not reach parked keys (covered by `ParkedFolderLinkTests` only).
+
 ## Open
 
-- A plugin that takes long to report a value holds back the labels and values of all dials for that time.
-- Deleting or renaming a folder does not reach parked keys that link to it: after the grid grows again such a key keeps its old label or leads nowhere.
 - A very fast swipe may end with one step back (seen once in four swipes in a folder, cause not confirmed).
 - Not tried by hand: two fingers at a time on bars and keys, TalkBack on the phone (names are there), double click and drag and drop on the knobs in the main window, a label edited while the phone watches, the import warning in the dialog, the Linux build on Linux.
 - In a grid with one column, the tile for the next page of a folder would be where Back is; Back wins.
