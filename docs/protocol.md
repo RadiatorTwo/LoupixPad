@@ -1,8 +1,8 @@
 # Remote deck protocol
 
-Version 1.3. This document specifies how a remote deck (the client, for example LoupixPad) talks to
+Version 1.4. This document specifies how a remote deck (the client, for example LoupixPad) talks to
 LoupixDeck (the host). It covers discovery, pairing, greeting, the connection check, keys, dials,
-brightness and vibration. Messages for the rest are added with the stages that need them; see the
+brightness, vibration, wallpapers, moving content and pages. See also the
 [design](superpowers/specs/2026-12-15-remote-deck-design.md).
 
 ## Transport
@@ -19,7 +19,11 @@ base64url without padding (43 characters).
 ## Versions
 
 The first message of each side has `protocol` with `major` and `minor`, and `capabilities`, a list of
-strings. No capabilities are defined so far.
+strings.
+
+| Capability | Meaning |
+| --- | --- |
+| `layers` | The client draws wallpaper, keys and screensaver as separate [layers](#layers); the host supports that |
 
 - Different major versions cannot talk to each other. The host answers with `rejected` and the reason
   `protocol-version`. If the host's major version is lower, LoupixDeck needs an update, otherwise the
@@ -69,8 +73,8 @@ The client sends the first message within 5 seconds, either `pair` or `hello`.
 ```json
 {
   "type": "pair",
-  "protocol": { "major": 1, "minor": 3 },
-  "capabilities": [],
+  "protocol": { "major": 1, "minor": 4 },
+  "capabilities": ["layers"],
   "imageCache": 128,
   "code": "q3J0...",
   "client": { "name": "Galaxy S23 Ultra", "kind": "android", "version": "0.1.0" }
@@ -80,8 +84,8 @@ The client sends the first message within 5 seconds, either `pair` or `hello`.
 ```json
 {
   "type": "hello",
-  "protocol": { "major": 1, "minor": 3 },
-  "capabilities": [],
+  "protocol": { "major": 1, "minor": 4 },
+  "capabilities": ["layers"],
   "imageCache": 128,
   "id": "4f1c9a0be2d37756",
   "token": "pV9x...",
@@ -94,8 +98,8 @@ The host answers with `welcome`:
 ```json
 {
   "type": "welcome",
-  "protocol": { "major": 1, "minor": 3 },
-  "capabilities": [],
+  "protocol": { "major": 1, "minor": 4 },
+  "capabilities": ["layers"],
   "host": { "id": "c0a8...", "name": "DESKTOP", "version": "1.40.0" },
   "device": { "id": "4f1c9a0be2d37756", "token": "pV9x..." }
 }
@@ -113,7 +117,7 @@ The host can send `rejected` as an answer to the greeting or at any later time. 
 connection with code 1008.
 
 ```json
-{ "type": "rejected", "protocol": { "major": 1, "minor": 3 }, "reason": "token-invalid" }
+{ "type": "rejected", "protocol": { "major": 1, "minor": 4 }, "reason": "token-invalid" }
 ```
 
 | Reason | Meaning |
@@ -167,7 +171,7 @@ A binary message:
 
 | Bytes | Content |
 | --- | --- |
-| 0 | Kind of the message: 1 is an image. The client ignores other kinds |
+| 0 | Kind of the message: 1 is the image of a key. The client ignores kinds it does not know |
 | 1 to 8 | Image id |
 | from 9 | The image as WebP, possibly with transparency |
 
@@ -200,6 +204,10 @@ it answers:
 `n` starts at 1 for every connection and grows by 1. The host has at most two batches on the way that
 were not answered. Meanwhile it keeps only the newest image of each key, so a slow network lowers the
 frame rate and adds no delay. A client therefore has to answer every batch, also one it could not show.
+
+For a client with `layers`, the message can have `slide`: 1 when the user went to the next page, -1 for the
+previous one. The client then moves all old keys out and all new ones in, to the left for 1 and to the
+right for -1. Keys that are not listed look the same on both pages. The list can be empty.
 
 ### Presses
 
@@ -266,6 +274,102 @@ above 0 the same.
 
 When the connection drops, the device stays active in LoupixDeck for 10 seconds. A client that returns
 gets `layout`, the brightness, all dials and the images of all keys again in either case.
+
+## Layers
+
+This section applies when both sides have the capability `layers`. Without it the host draws wallpapers
+and moving content into the keys, and the client ignores everything here.
+
+From back to front the client shows the background, the keys, the dials and the page indicator, and the
+cover. Where a key has no content its image is transparent, as long as the page has a background.
+
+### Screen
+
+```json
+{ "type": "screen", "width": 1080, "height": 2400 }
+```
+
+The client sends the size of its whole display in pixels, in its current orientation, after `welcome` and
+whenever it changes. The host sends no wallpaper before it. Each side is from 240 to 8192 pixels; the host
+ignores other values. In a window that does not cover the display, the client crops the background from
+the centre.
+
+### Wallpapers
+
+```json
+{ "type": "wallpaper", "portrait": "91b2c3d4e5f60718", "landscape": "0f1e2d3c4b5a6978" }
+```
+
+The wallpapers for both orientations, as image ids. A missing field means that there is none, and the
+background is black. The host sends it at least once for every connection. The client answers with the ones it does not have, the most urgent one first. The list
+can be empty:
+
+```json
+{ "type": "need", "images": ["0f1e2d3c4b5a6978"] }
+```
+
+The host sends them in pieces, so that other messages can go in between. It announces the next wallpapers
+only after the answer and the last piece. The client can ask again later for an announced one that it
+lost; the host ignores other ids. A wallpaper has exactly the size of the display in its orientation.
+
+| Bytes | Content |
+| --- | --- |
+| 0 | 2 |
+| 1 to 8 | Image id |
+| 9 to 12 | Size of the whole WebP file in bytes, big endian, at most 32 MiB |
+| 13 to 16 | Position of this piece in it, big endian |
+| from 17 | The piece |
+
+The pieces of a wallpaper come in order. One at position 0 starts over. The client may keep wallpapers
+beyond the connection, because equal ids always mean equal pictures. They do not count for `imageCache`
+and are never in `forget`.
+
+### Moving content
+
+A binary message:
+
+| Bytes | Content |
+| --- | --- |
+| 0 | 3 |
+| 1 | Layer: 0 is the background, 1 the cover |
+| 2 to 9 | Number, big endian |
+| from 10 | The frame as WebP |
+
+A background frame covers the wallpaper, a cover frame covers everything. The client scales a frame up to
+fill the screen. Once it is visible, or when it cannot be shown, the client answers:
+
+```json
+{ "type": "frame", "n": 12 }
+```
+
+The host has at most one frame on the way that was not answered, over both layers. Numbers start at 1 for
+every connection and grow by 1. The last frame of a layer stays until the next one or until
+
+```json
+{ "type": "clear", "layer": "cover" }
+```
+
+which removes it. `layer` is `background` or `cover`.
+
+While there is a cover, touches do not go to keys, dials or pages. The client reports that the user
+touched it, once until all fingers are up again:
+
+```json
+{ "type": "wake" }
+```
+
+### Pages
+
+```json
+{ "type": "pages", "count": 4, "current": 1 }
+```
+
+What the page indicator shows; `current` counts from 0. Without `count` the client hides the indicator. It
+goes one page forward with a `turn` of 1 and back with -1:
+
+```json
+{ "type": "page", "turn": 1 }
+```
 
 ## Limits
 

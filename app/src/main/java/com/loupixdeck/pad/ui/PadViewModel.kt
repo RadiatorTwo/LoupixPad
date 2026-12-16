@@ -1,12 +1,14 @@
 package com.loupixdeck.pad.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.loupixdeck.pad.BuildConfig
@@ -23,12 +25,16 @@ import com.loupixdeck.pad.connection.mayUseLocalNetwork
 import com.loupixdeck.pad.deck.Deck
 import com.loupixdeck.pad.deck.DeckState
 import com.loupixdeck.pad.deck.DeckVibrator
+import com.loupixdeck.pad.deck.LAYERS_CAPABILITY
+import com.loupixdeck.pad.deck.LayerState
+import com.loupixdeck.pad.deck.Layers
 import com.loupixdeck.pad.protocol.ClientInfo
 import com.loupixdeck.pad.protocol.Message
 import com.loupixdeck.pad.protocol.PairingLink
 import com.loupixdeck.pad.storage.HostStore
 import com.loupixdeck.pad.storage.PairedHost
 import com.loupixdeck.pad.storage.TokenCipher
+import com.loupixdeck.pad.storage.WallpaperStore
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -38,12 +44,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,24 +72,32 @@ sealed interface ConnectionStatus {
     /** [problem] is why the attempt before this one failed, [picture] what the deck showed last. */
     data class Connecting(
         val problem: Problem? = null,
-        val picture: DeckState<ImageBitmap>? = null,
+        val picture: DeckPicture? = null,
     ) : ConnectionStatus
 
     /** [picture] is what an earlier connection showed, until the host has sent its keys. */
-    data class Connected(val deck: Deck<ImageBitmap>, val picture: DeckState<ImageBitmap>? = null) : ConnectionStatus
+    data class Connected(
+        val deck: Deck<ImageBitmap>,
+        val layers: Layers<ImageBitmap>,
+        val picture: DeckPicture? = null,
+    ) : ConnectionStatus
 
     data class Failed(val problem: Problem) : ConnectionStatus
 }
 
+/** What a connection showed: the keys and dials, and what is behind them. */
+data class DeckPicture(val deck: DeckState<ImageBitmap>, val layers: LayerState<ImageBitmap>)
+
 /** What the deck shows or showed last, or null when it never got its keys. */
-fun ConnectionStatus.picture(): DeckState<ImageBitmap>? = when (this) {
+fun ConnectionStatus.picture(): DeckPicture? = when (this) {
     is ConnectionStatus.Connecting -> picture
-    is ConnectionStatus.Connected -> deck.state.value?.takeIf { it.batch > 0 } ?: picture
+    is ConnectionStatus.Connected -> deck.state.value?.takeIf { it.batch > 0 }
+        ?.let { DeckPicture(it, layers.state.value.copy(cover = null)) } ?: picture
     is ConnectionStatus.Failed -> null
 }
 
 /** How a connection or an attempt ended. [failure] is null before the first one. */
-private data class SessionEnd(val failure: Failure?, val lasted: Duration, val picture: DeckState<ImageBitmap>?)
+private data class SessionEnd(val failure: Failure?, val lasted: Duration, val picture: DeckPicture?)
 
 /** What went wrong, from the user's point of view. */
 sealed interface Problem {
@@ -95,6 +112,8 @@ sealed interface Problem {
 
 class PadViewModel(application: Application) : AndroidViewModel(application) {
     private val store = HostStore(File(application.noBackupFilesDir, "hosts.json"))
+    private val wallpapers = WallpaperStore(File(application.noBackupFilesDir, "wallpapers"))
+    private val display = MutableStateFlow<IntSize?>(null)
     private val cipher = TokenCipher()
     private val connector = HostConnector()
     private val vibrator = DeckVibrator(application)
@@ -121,6 +140,11 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
             }
             connectOnStart()
         }
+    }
+
+    /** Sets the size of the whole display in its current orientation. */
+    fun setDisplay(size: IntSize) {
+        display.value = size
     }
 
     fun showHosts() {
@@ -157,7 +181,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
                 pairing = false
                 if (!stored) return@start
                 if (visible) {
-                    val end = run(result.session, null)
+                    val end = run(link.hostId, result, null)
                     keepConnected(link.hostId, end)
                 } else {
                     reconnectWhenVisible = true
@@ -169,7 +193,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
 
     fun connect(host: PairedHost) = connect(host, null)
 
-    private fun connect(host: PairedHost, picture: DeckState<ImageBitmap>?) = start(host.id, host.name, picture) {
+    private fun connect(host: PairedHost, picture: DeckPicture?) = start(host.id, host.name, picture) {
         keepConnected(host.id, SessionEnd(null, Duration.ZERO, picture))
     }
 
@@ -192,6 +216,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: IOException) {
                 Log.w(TAG, "The host could not be removed", e)
             }
+            wallpapers.remove(host.id)
         }
     }
 
@@ -230,7 +255,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     private fun start(
         hostId: String,
         hostName: String,
-        picture: DeckState<ImageBitmap>? = null,
+        picture: DeckPicture? = null,
         block: suspend () -> Unit,
     ) {
         disconnect()
@@ -266,7 +291,7 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
                             .connectedTo(result.address, port, System.currentTimeMillis())
                     }
                     if (!stored) return
-                    run(result.session, last.picture)
+                    run(hostId, result, last.picture)
                 }
             }
         }
@@ -297,14 +322,37 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     private fun announcementOf(hostId: String) = discovered.value.find { it.id == hostId }
 
     /** Shows the deck until the connection ends. [picture] is what to show until the host has sent its keys. */
-    private suspend fun run(session: HostSession, picture: DeckState<ImageBitmap>?): SessionEnd {
+    private suspend fun run(hostId: String, result: ConnectResult.Connected, picture: DeckPicture?): SessionEnd {
+        val session = result.session
+        val isLayered = LAYERS_CAPABILITY in result.welcome.capabilities.orEmpty()
         val began = TimeSource.Monotonic.markNow()
         val deck = Deck(::decodeImage, session::send, vibrator::play)
-        val connected = ConnectionStatus.Connected(deck, picture)
+        val layers = Layers(
+            files = wallpapers.of(hostId),
+            decode = ::decodeLayer,
+            send = session::send,
+            last = picture?.layers?.wallpaper.takeIf { isLayered },
+        )
+        val connected = ConnectionStatus.Connected(deck, layers, picture)
         setStatus(connected)
         // Not on the main thread, which would stutter while images are decoded.
         val failure = try {
-            withContext(Dispatchers.Default) { session.run(deck::receive, deck::receive) }
+            withContext(Dispatchers.Default) {
+                if (isLayered) {
+                    launch { layers.run() }
+                    launch { display.filterNotNull().collect { layers.setDisplay(it.width, it.height) } }
+                }
+                session.run(
+                    onMessage = {
+                        deck.receive(it)
+                        layers.receive(it)
+                    },
+                    onBinary = {
+                        deck.receive(it)
+                        layers.receive(it)
+                    },
+                ).also { coroutineContext.cancelChildren() }
+            }
         } finally {
             // Also when the app goes to the background.
             vibrator.stop()
@@ -367,6 +415,12 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun decodeImage(data: ByteArray): ImageBitmap? =
         BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap()
+
+    /** Large pictures go to the graphics memory here, so that the first drawing does not have to wait for it. */
+    private fun decodeLayer(data: ByteArray): ImageBitmap? {
+        val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
+        return BitmapFactory.decodeByteArray(data, 0, data.size, options)?.asImageBitmap() ?: decodeImage(data)
+    }
 
     private companion object {
         const val TAG = "PadViewModel"

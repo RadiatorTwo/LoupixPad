@@ -1,6 +1,7 @@
 package com.loupixdeck.pad.protocol
 
 import com.loupixdeck.pad.deck.IMAGE_CACHE_SIZE
+import com.loupixdeck.pad.deck.LAYERS_CAPABILITY
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -9,7 +10,7 @@ import kotlinx.serialization.json.Json
 // The wire format is specified in docs/protocol.md.
 
 const val PROTOCOL_MAJOR = 1
-const val PROTOCOL_MINOR = 3
+const val PROTOCOL_MINOR = 4
 
 object MessageType {
     const val PAIR = "pair"
@@ -27,6 +28,14 @@ object MessageType {
     const val VIBRATE = "vibrate"
     const val DIALS = "dials"
     const val DIAL = "dial"
+    const val SCREEN = "screen"
+    const val WALLPAPER = "wallpaper"
+    const val NEED = "need"
+    const val FRAME = "frame"
+    const val CLEAR = "clear"
+    const val WAKE = "wake"
+    const val PAGES = "pages"
+    const val PAGE = "page"
 }
 
 @Serializable
@@ -79,6 +88,14 @@ data class Message(
     val steps: List<VibrationStep>? = null,
     val values: List<DialValue>? = null,
     val turn: Int? = null,
+    val slide: Int? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val portrait: String? = null,
+    val landscape: String? = null,
+    val layer: String? = null,
+    val count: Int? = null,
+    val current: Int? = null,
 ) {
     fun encode(): String = json.encodeToString(serializer(), this)
 
@@ -104,7 +121,7 @@ data class Message(
         private fun greeting(type: String, client: ClientInfo) = Message(
             type = type,
             protocol = ProtocolVersion(PROTOCOL_MAJOR, PROTOCOL_MINOR),
-            capabilities = emptyList(),
+            capabilities = listOf(LAYERS_CAPABILITY),
             imageCache = IMAGE_CACHE_SIZE,
             client = client,
         )

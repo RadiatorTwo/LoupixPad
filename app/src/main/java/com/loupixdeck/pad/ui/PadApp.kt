@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,8 @@ fun PadApp(viewModel: PadViewModel) {
     val hosts by viewModel.hosts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val withLocalNetwork = rememberLocalNetworkGate()
+    val display = rememberDisplaySize()
+    LaunchedEffect(display) { viewModel.setDisplay(display) }
 
     BackHandler(enabled = screen != Screen.Hosts) { viewModel.showHosts() }
 
@@ -50,28 +53,36 @@ fun PadApp(viewModel: PadViewModel) {
             onBack = viewModel::showHosts,
         )
         is Screen.Connection -> {
-            val deck = (current.status as? ConnectionStatus.Connected)?.deck
+            val connected = current.status as? ConnectionStatus.Connected
+            val deck = connected?.deck
             val deckState = deck?.state?.collectAsStateWithLifecycle()?.value
             val picture = current.status.picture()
-            (deckState ?: picture)?.let { DeckWindowEffect(it.brightness ?: picture?.brightness) }
+            (deckState ?: picture?.deck)?.let { DeckWindowEffect(it.brightness ?: picture?.deck?.brightness) }
             if (deckState != null && (deckState.batch > 0 || picture == null)) {
                 // A new connection starts over, also with its batch numbers.
                 key(deck) {
                     DeckScreen(
                         state = deckState,
-                        onKey = deck::press,
-                        onShown = deck::shown,
-                        onTurn = deck::turn,
-                        onDialPress = deck::pressDial,
+                        layers = connected.layers.state.collectAsStateWithLifecycle().value,
+                        display = display,
+                        actions = remember {
+                            DeckActions(
+                                onKey = deck::press,
+                                onShown = deck::shown,
+                                onTurn = deck::turn,
+                                onDialPress = deck::pressDial,
+                                onPage = deck::turnPage,
+                                onFrameShown = connected.layers::shown,
+                                onWake = connected.layers::wake,
+                            )
+                        },
                     )
                 }
             } else if (picture != null) {
                 DeckScreen(
-                    state = picture,
-                    onKey = { _, _ -> },
-                    onShown = {},
-                    onTurn = { _, _ -> },
-                    onDialPress = {},
+                    state = picture.deck,
+                    layers = picture.layers,
+                    display = display,
                     statusText = stringResource(
                         if (current.status is ConnectionStatus.Connecting && current.status.problem != null) {
                             R.string.deck_reconnecting
