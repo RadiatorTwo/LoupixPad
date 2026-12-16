@@ -107,7 +107,7 @@
 
 - [x] All tests, Windows and Linux build, lint.
 - [x] The list in the spec's Verification on the phone and with `--virtual-device`; results below.
-- [ ] Fresh review of both branches, fixes, status in `CLAUDE.md`.
+- [x] Fresh review of both branches, fixes, status in `CLAUDE.md`.
 
 ## Results
 
@@ -116,7 +116,7 @@ host was a copy with its own config folder, started from the paired stage 4 conf
 
 | Check | Result |
 | --- | --- |
-| Tests | Desktop: all projects pass, 143 of them for remote decks. App: unit tests and lint pass |
+| Tests | Desktop: all projects pass, 144 of them for remote decks. App: unit tests and lint pass |
 | Builds | Windows and Linux, no errors |
 | 1:1 wallpaper | One-pixel grid and corner markers in portrait and landscape: no pixel of the free areas differs in brightness, apart from WebP noise next to the markers |
 | No second transfer | Turning, changing the page, reconnecting and restarting the app: `need` is empty |
@@ -142,6 +142,12 @@ phone takes about 24 ms for each, the network and the host the rest.
 
 Not tried on the phone: split screen (only the calculation is tested), dragging a slider in the settings
 with the phone connected, a screensaver from a plugin.
+
+The review found no crash, protocol break or regression on USB decks, but ten smaller defects. Nine are
+fixed, one was an unclear sentence in the protocol. Afterwards all tests and a short run on the phone
+(page change, screensaver, waking) passed again. Left as it is: while a slider in the wallpaper settings is
+dragged, the full-size pictures are drawn in the background but under the render lock all decks share. How
+much that slows other decks was not measured.
 
 For the release notes: a wallpaper of a remote deck now fills the whole screen instead of the key grid, so
 one that was moved or scaled can sit differently.
