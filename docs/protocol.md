@@ -301,7 +301,7 @@ the centre.
 ```
 
 The wallpapers for both orientations, as image ids. A missing field means that there is none, and the
-background is black. The client answers with the ones it does not have, the most urgent one first. The list
+background is black. The host sends it at least once for every connection. The client answers with the ones it does not have, the most urgent one first. The list
 can be empty:
 
 ```json
@@ -351,7 +351,7 @@ every connection and grow by 1. The last frame of a layer stays until the next o
 
 which removes it. `layer` is `background` or `cover`.
 
-While there is a cover, touches do not go to keys, dials or pages. The client reports the first one:
+While there is a cover, touches do not go to keys, dials or pages. The client reports each of them:
 
 ```json
 { "type": "wake" }
