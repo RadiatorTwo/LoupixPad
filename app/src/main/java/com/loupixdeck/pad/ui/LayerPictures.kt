@@ -13,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -52,8 +51,8 @@ fun FrameLayer(
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(frame.number) {
-        // Drawn right after this starts, as with the keys.
-        withFrameNanos {}
+        // It is drawn right after this. Waiting for that, as with the keys, would cost a whole display
+        // frame for each one, because the host sends the next only after the answer.
         onFrameShown(frame.number)
     }
     Canvas(modifier) { drawCovering(frame.image, display) }
