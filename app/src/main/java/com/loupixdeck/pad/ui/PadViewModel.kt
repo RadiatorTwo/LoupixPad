@@ -64,6 +64,8 @@ sealed interface Screen {
 
     data object Pair : Screen
 
+    data object Licenses : Screen
+
     /** [hostId] is the host to connect to again. While pairing it may not be stored yet. */
     data class Connection(val hostId: String, val hostName: String, val status: ConnectionStatus) : Screen
 }
@@ -155,6 +157,11 @@ class PadViewModel(application: Application) : AndroidViewModel(application) {
     fun showPairing() {
         disconnect()
         mutableScreen.value = Screen.Pair
+    }
+
+    fun showLicenses() {
+        disconnect()
+        mutableScreen.value = Screen.Licenses
     }
 
     fun pair(link: PairingLink) = start(link.hostId, link.hostName) {

@@ -45,7 +45,9 @@ fun PadApp(viewModel: PadViewModel) {
             },
             onRemove = viewModel::remove,
             onAdd = viewModel::showPairing,
+            onShowLicenses = viewModel::showLicenses,
         )
+        Screen.Licenses -> LicensesScreen(onBack = viewModel::showHosts)
         Screen.Pair -> PairScreen(
             onLink = { link ->
                 withLocalNetwork({ viewModel.permissionDenied(link.hostId, link.hostName) }) { viewModel.pair(link) }
