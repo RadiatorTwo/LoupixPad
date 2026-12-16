@@ -7,6 +7,9 @@ private const val MAX_BOTTOM_BAR_WIDTH = 120f
 private const val MIN_BAR_HEIGHT = 140f
 private const val MAX_BAR_HEIGHT = 260f
 
+/** Room for the page indicator below the keys, in dp. */
+const val INDICATOR_HEIGHT = 48f
+
 /**
  * Where the parts of the deck are, in dp. Keys are squares of [keySize]. There are [left] bars at the
  * left of them, [right] at the right and [below] in a row below.
@@ -22,13 +25,15 @@ data class DeckArrangement(
 
 /**
  * Places the keys and the bars of the dials on a screen. In landscape the bars are at the sides, where
- * the thumbs are, and in portrait below. The keys take what they can use, the bars the rest.
+ * the thumbs are, and in portrait below. The keys take what they can use, the bars the rest. Below the keys
+ * there is always room for the page indicator, so that they never change their size because of it.
  */
 fun arrangeDeck(width: Float, height: Float, columns: Int, rows: Int, dials: Int): DeckArrangement {
-    if (dials == 0) return DeckArrangement(minOf(width / columns, height / rows), 0, 0, 0, 0f, 0f)
+    val room = (height - INDICATOR_HEIGHT).coerceAtLeast(0f)
+    if (dials == 0) return DeckArrangement(minOf(width / columns, room / rows), 0, 0, 0, 0f, 0f)
 
     if (width > height) {
-        val keySize = minOf((width - dials * MIN_SIDE_BAR_WIDTH) / columns, height / rows).coerceAtLeast(0f)
+        val keySize = minOf((width - dials * MIN_SIDE_BAR_WIDTH) / columns, room / rows).coerceAtLeast(0f)
         return DeckArrangement(
             keySize = keySize,
             left = (dials + 1) / 2,
@@ -39,13 +44,13 @@ fun arrangeDeck(width: Float, height: Float, columns: Int, rows: Int, dials: Int
         )
     }
 
-    val keySize = minOf(width / columns, (height - MIN_BAR_HEIGHT) / rows).coerceAtLeast(0f)
+    val keySize = minOf(width / columns, (room - MIN_BAR_HEIGHT) / rows).coerceAtLeast(0f)
     return DeckArrangement(
         keySize = keySize,
         left = 0,
         right = 0,
         below = dials,
         barWidth = (width / dials).coerceAtMost(MAX_BOTTOM_BAR_WIDTH),
-        barHeight = (height - keySize * rows).coerceAtMost(MAX_BAR_HEIGHT),
+        barHeight = (room - keySize * rows).coerceAtMost(MAX_BAR_HEIGHT),
     )
 }

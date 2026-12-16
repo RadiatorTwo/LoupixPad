@@ -13,7 +13,7 @@ const val IMAGE_CACHE_SIZE = 128
 /**
  * What the deck shows. A key without an image is null. [batch] is the number of the last `keys` message
  * in it, 0 before the first one. [brightness] is from 0, which is off, to 1, or null when the host has
- * not set one.
+ * not set one. [slide] is the last change of the page that has a direction.
  */
 data class DeckState<I : Any>(
     val columns: Int,
@@ -22,7 +22,15 @@ data class DeckState<I : Any>(
     val batch: Long = 0,
     val brightness: Double? = null,
     val dials: List<DialState> = emptyList(),
+    val pages: Pages? = null,
+    val slide: PageSlide<I>? = null,
 )
+
+/** Which of the pages is shown, counted from 0. */
+data class Pages(val count: Int, val current: Int)
+
+/** The batch with this number replaced the keys [from] by the next page (1) or the previous one (-1). */
+data class PageSlide<I : Any>(val batch: Long, val direction: Int, val from: List<I?>)
 
 /** What a dial shows. Without a [value] from 0 to 1 it has no scale, without a [text] no caption. */
 data class DialState(val label: String = "", val value: Double? = null, val text: String? = null)
@@ -76,7 +84,17 @@ class Deck<I : Any>(
                     // A missing image leaves the key as it is; the batch still has to be answered.
                     if (key.index in keys.indices) images[key.image]?.let { keys[key.index] = it }
                 }
-                mutableState.value = current.copy(keys = keys, batch = message.n ?: current.batch)
+                val batch = message.n ?: current.batch
+                val slide = when (val direction = message.slide) {
+                    1, -1 -> PageSlide(batch, direction, current.keys)
+                    else -> current.slide
+                }
+                mutableState.value = current.copy(keys = keys, batch = batch, slide = slide)
+            }
+            MessageType.PAGES -> {
+                val count = message.count ?: 0
+                val pages = if (count > 1) Pages(count, (message.current ?: 0).coerceIn(0, count - 1)) else null
+                mutableState.value = mutableState.value?.copy(pages = pages)
             }
             MessageType.BRIGHTNESS -> {
                 val level = message.level ?: return
@@ -108,6 +126,9 @@ class Deck<I : Any>(
         send(Message(MessageType.DIAL, index = index, down = true))
         send(Message(MessageType.DIAL, index = index, down = false))
     }
+
+    /** Goes to the next page (1) or the previous one (-1). */
+    fun turnPage(direction: Int) = send(Message(MessageType.PAGE, turn = direction))
 
     private fun isPlayable(steps: List<VibrationStep>) =
         steps.size <= MAX_STEPS && steps.all { it.ms >= 0 } && steps.sumOf { it.ms.toLong() } <= MAX_VIBRATION_MS

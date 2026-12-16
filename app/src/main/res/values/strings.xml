@@ -47,5 +47,8 @@
     <string name="deck_dial">Dial %1$d</string>
     <string name="deck_dial_up">Turn up</string>
     <string name="deck_dial_down">Turn down</string>
+    <string name="deck_page">Page %1$d of %2$d</string>
+    <string name="deck_page_next">Next page</string>
+    <string name="deck_page_previous">Previous page</string>
     <string name="deck_reconnecting">Connection lost. Reconnecting…</string>
 </resources>

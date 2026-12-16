@@ -26,9 +26,11 @@ class DeckArrangementTest {
     }
 
     @Test
-    fun keysKeepTheirSizeWithoutDials() {
+    fun keysLeaveRoomForTheIndicator() {
         assertEquals(90f, arrangeDeck(360f, 780f, 4, 3, 0).keySize)
-        assertEquals(120f, arrangeDeck(780f, 360f, 4, 3, 0).keySize)
+        assertEquals(104f, arrangeDeck(780f, 360f, 4, 3, 0).keySize)
+        // Wide keys leave free room below them, which is enough.
+        assertEquals(60f, arrangeDeck(480f, 360f, 8, 3, 0).keySize)
     }
 
     @Test
@@ -41,7 +43,7 @@ class DeckArrangementTest {
                 val below = if (deck.below > 0) deck.barHeight else 0f
                 assertTrue(case, deck.keySize >= 20)
                 assertTrue(case, deck.keySize * columns + side * deck.barWidth <= width + 0.01f)
-                assertTrue(case, deck.keySize * rows + below <= height + 0.01f)
+                assertTrue(case, deck.keySize * rows + INDICATOR_HEIGHT + below <= height + 0.01f)
                 assertTrue(case, deck.below * deck.barWidth <= width + 0.01f)
                 // Wide enough for "100%".
                 if (dials > 0) assertTrue(case, deck.barWidth >= 56 && deck.barHeight >= 140)

@@ -46,5 +46,8 @@
     <string name="deck_dial">Regler %1$d</string>
     <string name="deck_dial_up">Hochdrehen</string>
     <string name="deck_dial_down">Herunterdrehen</string>
+    <string name="deck_page">Seite %1$d von %2$d</string>
+    <string name="deck_page_next">Nächste Seite</string>
+    <string name="deck_page_previous">Vorherige Seite</string>
     <string name="deck_reconnecting">Verbindung verloren. Verbinde neu…</string>
 </resources>

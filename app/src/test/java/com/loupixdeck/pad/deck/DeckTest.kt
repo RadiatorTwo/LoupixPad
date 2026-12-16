@@ -151,6 +151,45 @@ class DeckTest {
     }
 
     @Test
+    fun pageChangeKeepsTheOldKeysForTheSlide() {
+        receive(layout)
+        image(1, "a")
+        image(2, "b")
+        keys(1, 0 to 1)
+        assertNull(deck.state.value?.slide)
+        receive("""{"type":"keys","n":2,"slide":1,"keys":[{"index":0,"image":"${id(2)}"}]}""")
+        val slide = PageSlide(2, 1, listOf("a", null, null, null))
+        assertEquals(DeckState(2, 2, listOf("b", null, null, null), 2, slide = slide), deck.state.value)
+
+        // Other changes do not start another one, and both pages can look the same.
+        keys(3, 1 to 1)
+        assertEquals(slide, deck.state.value?.slide)
+        receive("""{"type":"keys","n":4,"slide":-1,"keys":[]}""")
+        assertEquals(PageSlide(4, -1, listOf("b", "a", null, null)), deck.state.value?.slide)
+        receive("""{"type":"keys","n":5,"slide":7,"keys":[]}""")
+        assertEquals(4L, deck.state.value?.slide?.batch)
+    }
+
+    @Test
+    fun pagesAreShownAndTurned() {
+        receive("""{"type":"pages","count":3,"current":1}""")
+        assertNull(deck.state.value)
+        receive(layout)
+        for ((fields, expected) in listOf(
+            ""","count":3,"current":1""" to Pages(3, 1),
+            ""","count":3,"current":9""" to Pages(3, 2),
+            ""","count":1,"current":0""" to null,
+            ""","count":-1""" to null,
+            "" to null,
+        )) {
+            receive("""{"type":"pages"$fields}""")
+            assertEquals(fields, expected, deck.state.value?.pages)
+        }
+        deck.turnPage(-1)
+        assertEquals(listOf("""{"type":"page","turn":-1}"""), sent)
+    }
+
+    @Test
     fun dialInputIsReported() {
         deck.turn(1, -3)
         deck.pressDial(0)
