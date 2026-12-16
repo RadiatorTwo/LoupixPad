@@ -351,7 +351,8 @@ every connection and grow by 1. The last frame of a layer stays until the next o
 
 which removes it. `layer` is `background` or `cover`.
 
-While there is a cover, touches do not go to keys, dials or pages. The client reports each of them:
+While there is a cover, touches do not go to keys, dials or pages. The client reports that the user
+touched it, once until all fingers are up again:
 
 ```json
 { "type": "wake" }
