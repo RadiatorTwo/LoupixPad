@@ -46,6 +46,12 @@ class WallpaperStoreTest {
         assertEquals(listOf(true, false), listOf(host.has(id(1)), host.has(id(2))))
         assertTrue(store.of("b").has(id(3)))
 
+        // What is on the screen stays, however old it is.
+        folder.root.walk().filter { it.isFile }.forEach { it.setLastModified(1_000) }
+        host.write(id(5), ByteArray(10), keep = setOf(id(1)))
+        assertTrue(host.has(id(1)))
+        assertFalse(store.of("b").has(id(3)))
+
         // One that is larger than all the room is still kept while it is the newest.
         assertTrue(host.write(id(4), ByteArray(30)))
         assertTrue(host.has(id(4)))

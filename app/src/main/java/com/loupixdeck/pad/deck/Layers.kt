@@ -57,6 +57,9 @@ class Layers<I : Any>(
     private var landscape = false
     private var transfer: Transfer? = null
     private val askedAgain = HashSet<String>()
+
+    // Asked for and not complete yet.
+    private val awaited = HashSet<String>()
     private val unstored = HashMap<String, ByteArray>()
     private var unanswered: Pending? = null
 
@@ -112,7 +115,10 @@ class Layers<I : Any>(
             announced = next
             transfer = null
             unstored.keys.retainAll(setOfNotNull(next.portrait, next.landscape))
-            next.urgentFirst(landscape).filter { it !in unstored && !files.has(it) }
+            next.urgentFirst(landscape).filter { it !in unstored && !files.has(it) }.also {
+                awaited.clear()
+                awaited += it
+            }
         }
         mutableState.update { it.copy(hasWallpaper = next.portrait != null || next.landscape != null) }
         send(Message(MessageType.NEED, images = missing))
@@ -139,8 +145,13 @@ class Layers<I : Any>(
             transfer = null
             current
         }
-        // Without room on the phone it is at least shown now.
-        if (!files.write(id, complete.data)) synchronized(lock) { unstored[id] = complete.data }
+        val shown = synchronized(lock) { announced?.urgentFirst(landscape).orEmpty().toSet() }
+        val stored = files.write(id, complete.data, keep = shown)
+        synchronized(lock) {
+            // Without room on the phone it is at least shown now.
+            if (!stored) unstored[id] = complete.data
+            awaited -= id
+        }
         changes.trySend(Unit)
     }
 
@@ -155,8 +166,12 @@ class Layers<I : Any>(
         }
         if (mutableState.value.wallpaper?.id == id) return
 
-        // What is still on its way comes here again when it has arrived.
-        val data = synchronized(lock) { unstored[id] } ?: files.read(id) ?: return
+        val data = synchronized(lock) { unstored[id] } ?: files.read(id)
+        if (data == null) {
+            // What is still on its way comes here again when it has arrived. The file can also be gone.
+            if (synchronized(lock) { awaited.add(id) }) send(Message(MessageType.NEED, images = listOf(id)))
+            return
+        }
         val image = decode(data)
         if (image != null) {
             mutableState.update { it.copy(wallpaper = Wallpaper(id, image)) }
@@ -166,7 +181,7 @@ class Layers<I : Any>(
         files.delete(id)
         val again = synchronized(lock) {
             unstored.remove(id)
-            askedAgain.add(id)
+            askedAgain.add(id).also { if (it) awaited += id }
         }
         if (again) send(Message(MessageType.NEED, images = listOf(id)))
     }

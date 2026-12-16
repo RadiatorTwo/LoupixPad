@@ -154,7 +154,8 @@ private fun DeckControls(
             state.rows,
             state.dials.size,
         )
-        val indicatorRoom = Modifier.size(minOf(IndicatorWidth, maxWidth), INDICATOR_HEIGHT.dp)
+        val besideBars = maxWidth - parts.barWidth.dp * (parts.left + parts.right)
+        val indicatorRoom = Modifier.size(minOf(IndicatorWidth, besideBars), INDICATOR_HEIGHT.dp)
         val bars: @Composable (IntRange) -> Unit = { dials ->
             for (dial in dials) {
                 DialBar(

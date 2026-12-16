@@ -24,7 +24,12 @@ class WallpaperStore(private val root: File, private val maxBytes: Long = 64L * 
         File(root, MessageDigest.getInstance("SHA-256").digest(hostId.toByteArray()).toHexString().take(32))
 
     inner class HostWallpapers internal constructor(private val directory: File) {
-        fun has(id: String): Boolean = file(id).isFile
+        /** Asking counts as using it. */
+        fun has(id: String): Boolean {
+            val file = file(id)
+            file.setLastModified(System.currentTimeMillis())
+            return file.isFile
+        }
 
         /** Null when it is not there or cannot be read. */
         fun read(id: String): ByteArray? = try {
@@ -36,15 +41,15 @@ class WallpaperStore(private val root: File, private val maxBytes: Long = 64L * 
             null
         }
 
-        /** False when there is no room for it. */
-        fun write(id: String, data: ByteArray): Boolean = synchronized(lock) {
+        /** False when there is no room for it. Makes room by deleting others, but none of [keep]. */
+        fun write(id: String, data: ByteArray, keep: Set<String> = emptySet()): Boolean = synchronized(lock) {
             try {
                 directory.mkdirs()
                 val temporary = File(directory, "$id.tmp")
                 temporary.writeBytes(data)
                 val stored = temporary.renameTo(file(id))
                 if (!stored) temporary.delete()
-                deleteOldest(keep = file(id))
+                deleteOldest((keep + id).mapTo(HashSet(), ::file))
                 stored
             } catch (_: IOException) {
                 false
@@ -58,12 +63,12 @@ class WallpaperStore(private val root: File, private val maxBytes: Long = 64L * 
         private fun file(id: String) = File(directory, "$id.webp")
     }
 
-    private fun deleteOldest(keep: File) {
+    private fun deleteOldest(keep: Set<File>) {
         val files = root.walkTopDown().filter { it.isFile }.sortedBy { it.lastModified() }.toList()
         var size = files.sumOf { it.length() }
         for (file in files) {
             if (size <= maxBytes) return
-            if (file == keep) continue
+            if (file in keep) continue
             size -= file.length()
             file.delete()
         }

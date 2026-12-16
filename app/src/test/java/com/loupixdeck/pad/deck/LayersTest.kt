@@ -126,6 +126,25 @@ class LayersTest {
     }
 
     @Test
+    fun deletedWallpaperIsFetchedAgain() {
+        val files = store.of("host")
+        files.write(id(1), "port".toByteArray())
+        files.write(id(2), "land".toByteArray())
+        val layers = layers()
+        layers.setDisplay(1080, 2400)
+        layers.announce(1, 2)
+        eventually { layers.state.value.wallpaper?.image == "port" }
+        files.delete(id(2))
+        layers.setDisplay(2400, 1080)
+        eventually { sent.last() == need(2) }
+        layers.setDisplay(2400, 1080)
+        settle()
+        assertEquals(1, sent.count { it == need(2) })
+        layers.piece(2, 4, 0, "land")
+        eventually { layers.state.value.wallpaper?.image == "land" }
+    }
+
+    @Test
     fun everyFrameIsAnswered() {
         fun answer(n: Int) = """{"type":"frame","n":$n}"""
         val layers = layers()
